@@ -1,7 +1,8 @@
 // Conciliação bancária: sugestões para cada movimento do extrato, aplicação sem duplicidade
 // e saldos por conta para o fechamento do mês.
-import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220k'
-import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220k'
+import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220l'
+import {lendStatus} from './lends.js?v=20261220l'
+import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220l'
 
 const daysBetween=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/86400000
 const nowIso=()=>new Date().toISOString()
@@ -65,12 +66,20 @@ export function suggest(db,all,account,x){
  for(const p of slips)add('holerite:'+p.id,`Crédito do holerite ${p.ref.slice(5)}/${p.ref.slice(0,4)} (já lançado pelo PDF: só vincular)`)
  for(const r of open)add('conciliar:'+r.id,`Baixar conta do sistema: ${r.t.name}${r.t.count>1?' '+r.i+'/'+r.t.count:''} · vence ${br(r.due)}${r.left!==value?' · '+feeLabel(r,value):''}`)
  for(const p of paid){const r=all.find(y=>y.id===p.row);add('vincular:'+p.id,`Já registrada no sistema: ${r.t.name} em ${br(p.date)} (só vincular)`)}
+ // Emprestei: devolução de quem pegou emprestado, ou saída do valor emprestado.
+ const word=fold(x.memo)
+ const lendsOpen=(db.lends||[]).filter(l=>!l.deleted).map(l=>lendStatus(l,db.lendPays||[])).filter(st=>credit?st.left>0:!st.lend.tx&&st.lend.value===value&&daysBetween(st.lend.date,x.date)<=7)
+ const nameHit=st=>fold(st.lend.name).split(' ').some(w=>w.length>2&&word.includes(w))
+ const backs=credit?lendsOpen.filter(st=>nameHit(st)||st.next?.left===value).sort((a,b)=>nameHit(b)-nameHit(a)):lendsOpen
+ for(const st of backs)add((credit?'devolucao:':'emprestimo:')+st.lend.id,credit?`Emprestei · devolução de ${st.lend.name} (falta ${money(st.left)})`:`Emprestei · valor emprestado a ${st.lend.name} (não é despesa)`)
  if(credit)add('receita','Nova entrada')
  else add('despesa','Nova despesa')
  if(!credit)for(const c of db.cards)add('fatura:'+c.id,'Pagamento da fatura · '+c.name)
  for(const a of db.accounts)if(a.id!==account&&a.kind!=='cartão')add('transf:'+a.id,(credit?'Transferência recebida de ':'Transferência para ')+a.name)
  add('pendente','Deixar pendente');add('ignorar','Ignorar (não conta no saldo do sistema)')
+ const lendPick=backs.length&&(!credit||nameHit(backs[0]))?(credit?'devolucao:':'emprestimo:')+backs[0].lend.id:''
  if(slips.length)pick='holerite:'+slips[0].id
+ else if(lendPick&&!open.length)pick=lendPick
  else if(whole.length)pick='faturatotal:'+whole[0].t.id
  else if(pair)pick='transf:'+pair.account
  else if(open.length&&(open.length===1||open[0].left===value&&open[1].left!==value))pick='conciliar:'+open[0].id
@@ -148,6 +157,15 @@ export function apply(data,account,items,parsed){
      const issued=p?shift(x.date,-(p.i-1)):x.date
      const t=entryBase(x,{category:'Cartão de Crédito',card:card.id,sub,issued,due:invoice(issued,card),value:p?value*p.n:value,count:p?p.n:1,name:clean(x.memo.replace(/(?:PARC(?:ELA)?\.?\s*)?\d{1,2}\s*(?:\/|DE)\s*\d{1,2}\s*$/i,''))||'Compra no cartão'})
      data.entries.push(t);Object.assign(tx,{kind:'compra',entry:t.id,sub});created++
+   }else if(action==='devolucao'){
+     const l=(data.lends||[]).find(l=>l.id===ref);check(l&&!l.deleted,'Empréstimo não encontrado.')
+     check(credit,'Devolução de empréstimo só em crédito.')
+     data.lendPays.push({id:uid(),lend:ref,date:x.date,value,account,tx:tx.id,updated:at})
+     Object.assign(tx,{kind:'devolução de empréstimo',lend:ref});linked++
+   }else if(action==='emprestimo'){
+     const l=(data.lends||[]).find(l=>l.id===ref);check(l&&!l.deleted,'Empréstimo não encontrado.')
+     Object.assign(l,{tx:tx.id,account,updated:at})
+     Object.assign(tx,{kind:'empréstimo concedido',lend:ref});linked++
    }else if(action==='parte'){
      check(acc.kind==='cartão','Detalhar fatura só com extrato de cartão.')
      check(sub,'Escolha o tipo de gasto para: '+tx.memo)
@@ -200,8 +218,11 @@ export function balances(db,all,month){
    const from=a.openingDate||'0000-00-00'
    const faturas=new Set(db.transactions.filter(t=>t.kind==='fatura').map(t=>t.id))
    const pays=db.payments.filter(p=>!p.voided&&p.account===a.id&&p.date>=from&&!faturas.has(p.tx))
-   const transf=db.transactions.filter(t=>t.account===a.id&&(t.kind==='transferência'||t.kind==='fatura')&&t.date>=from)
-   const signed=[...pays.map(p=>({date:p.date,v:income.get(p.row)?p.value:-p.value})),...transf.map(t=>({date:t.date,v:t.amount}))]
+   const transf=db.transactions.filter(t=>t.account===a.id&&['transferência','fatura','empréstimo concedido','devolução de empréstimo'].includes(t.kind)&&t.date>=from)
+   // Emprestei: o dinheiro sai e volta da conta, mas não é despesa nem receita.
+   const lends=(db.lends||[]).filter(l=>!l.deleted&&!l.tx&&l.account===a.id&&l.date>=from).map(l=>({date:l.date,v:-l.value}))
+   const backs=(db.lendPays||[]).filter(p=>!p.voided&&!p.tx&&p.account===a.id&&p.date>=from).map(p=>({date:p.date,v:p.value}))
+   const signed=[...pays.map(p=>({date:p.date,v:income.get(p.row)?p.value:-p.value})),...transf.map(t=>({date:t.date,v:t.amount})),...lends,...backs]
    const upto=signed.filter(s=>s.date<=last).reduce((s,x)=>s+x.v,0)
    const inMonth=signed.filter(s=>s.date.startsWith(month))
    const st=db.statements.filter(s=>s.account===a.id&&s.date<=last).sort((x,y)=>x.date.localeCompare(y.date)).at(-1)

@@ -186,3 +186,38 @@ dialog input[type=text]:not([name=code]):not([name=client]),dialog textarea:not(
 button.equil{display:grid!important;justify-content:stretch;justify-items:stretch;align-items:start;white-space:normal;height:auto;min-height:0;overflow:hidden}
 button.equil>*{min-width:0;width:100%;white-space:normal;overflow-wrap:anywhere}
 button.equil .equil-head{display:flex}
+
+/* Campos recolhidos: só o nome e o valor; abre ao tocar */
+label.fold{cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--card);gap:2px!important;transition:border-color .15s}
+label.fold:hover,label.fold:focus-visible{border-color:#30b89a;outline:none}
+label.fold>input,label.fold>select,label.fold>textarea{display:none}
+label.fold.open{cursor:auto;border-color:#30b89a;box-shadow:0 0 0 2px #30b89a33}
+label.fold.open>input,label.fold.open>select,label.fold.open>textarea{display:block;width:100%}
+label.fold .fold-val{display:block;font-weight:600;font-size:14px;color:var(--text,inherit);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none}
+label.fold.empty-val .fold-val{font-weight:400;opacity:.55}
+label.fold.need .fold-val{color:#c93b40;opacity:1}
+label.fold.open .fold-val{display:none}
+h3.part{margin:10px 0 0;font-size:15px}h3.part small{font-weight:400;opacity:.7}
+/* Emprestei */
+article.lend header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+article.lend.late{border-color:#e0565a}
+.chip{font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;background:var(--line)}
+.chip.red{background:#e0565a22;color:#c93b40}.chip.green{background:#16ab8922;color:#0f8f72}.chip.gold{background:#f6ae4933;color:#a8670c}
+.lend-phone{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 10px}.lend-phone a{font-weight:600}
+.parcel{margin:4px 0}.parcel.red{color:#c93b40}.parcel.green{opacity:.65}
+.muted{opacity:.7;font-size:13px}
+button.link{background:none;border:none;padding:0 2px;color:#2d7fd0;text-decoration:underline;font-weight:600}
+.done-list{margin-top:16px}
+label.fold:not(.open){display:flex!important;flex-direction:row;justify-content:space-between;align-items:center;gap:12px!important;padding:7px 12px;min-height:40px;font-size:13px}
+label.fold:not(.open) .fold-val{font-size:13px;text-align:right;max-width:62%;flex:0 1 auto}
+label.fold.open{display:grid}
+dialog section.grid{row-gap:8px}
+article.lend .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:6px 0 10px}
+article.lend .facts span{display:grid;gap:2px;font-size:12px;opacity:.95}
+article.lend .facts b{font-size:16px}
+article.lend .parcel small{margin-left:6px;opacity:.75}
+article.lend .parcel{display:flex;flex-wrap:wrap;align-items:baseline;padding:3px 6px;border-radius:8px}
+article.lend .parcel.green{background:#16ab8912}
+article.lend .row-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:10px}
+article.lend .row-acts button{flex:0 0 auto}
+label.fold[hidden],dialog [hidden]{display:none!important}

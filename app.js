@@ -1,14 +1,15 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220k'
-import * as drive from './driveSync.js?v=20261220k'
-import * as receipts from './receipts.js?v=20261220k'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220k'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220k'
-import * as ofx from './ofx.js?v=20261220k'
-import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220k'
-import {decode} from './codes.js?v=20261220k'
-import * as scanner from './scanner.js?v=20261220k'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220k'
-const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220l'
+import * as drive from './driveSync.js?v=20261220l'
+import * as receipts from './receipts.js?v=20261220l'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220l'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220l'
+import * as ofx from './ofx.js?v=20261220l'
+import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220l'
+import {decode} from './codes.js?v=20261220l'
+import {lendModes,lendParcels,lendStatus,checkLend,whats} from './lends.js?v=20261220l'
+import * as scanner from './scanner.js?v=20261220l'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220l'
+const dlg=document.querySelector("dialog"),$=s=>(dlg.open&&dlg.querySelector(s))||document.querySelector(s),main=document.querySelector("main")
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
 let db=empty(),all=[],everything=[],month=now(),page=startPage,days=7,filter={},snapshot=null,googleReady=false
@@ -18,7 +19,7 @@ let restoring=false,resumeBlocked=false,manualLogin=false
 try{
  const view=drive.finishResume()
  if(view){
-   if(Number.isInteger(view.page)&&view.page>=0&&view.page<=11)page=view.page
+   if(Number.isInteger(view.page)&&view.page>=0&&view.page<=12)page=view.page
    if(/^\d{4}-\d{2}$/.test(view.month))month=view.month
  }
 }catch{resumeBlocked=true;syncLabel='Reconecte ao Google para confirmar sua conta.'}
@@ -136,7 +137,7 @@ function equilibriumBox(m=month){
  <span class="equil-bar"><i style="width:${Math.min(100,e.pct)}%"></i></span>
  <small>${msg} Despesas ${money(e.exp)} · Entradas previstas ${money(e.inc)}</small></button>`
 }
-const titles=['Resumo do mês','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive','Início','Fechamento do mês','Juros e multas']
+const titles=['Resumo do mês','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive','Início','Fechamento do mês','Juros e multas','Emprestei']
 const paths=[
 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
 'M5 3h14v18l-4-2-3 2-3-2-4 2z M9 8h6M9 12h4',
@@ -151,7 +152,7 @@ const paths=[
 'M4 13a8 8 0 0 0 16 0A9 9 0 0 1 11 3a9 9 0 0 0-7 10',
 'M6 18L18 6M6 6h12v12','M18 6L6 18M6 6v12h12','M4 6h16v15H4zM8 3v5m8-5v5M4 11h16',
 'M5 16l5-6 4 3 6-8M15 5h5v5','M3 6h18M3 12h18M3 18h18','M9 5l7 7-7 7','M4 4l16 16M4 20L20 4',
-'M9 11l3 3 8-8M20 12v7H4V5h11','M4 20h4L19 9l-4-4L4 16z','M3 10h18M5 10v7m5-7v7m4-7v7m5-7v7M3 21h18M12 3l9 5H3z','M12 16V4M6 10l6-6 6 6M4 20h16']
+'M9 11l3 3 8-8M20 12v7H4V5h11','M4 20h4L19 9l-4-4L4 16z','M3 10h18M5 10v7m5-7v7m4-7v7m5-7v7M3 21h18M12 3l9 5H3z','M12 16V4M6 10l6-6 6 6M4 20h16','M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2']
 const icon=i=>`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i]}"/></svg>`
 const btn=(a,s,c='')=>`<button type="button" data-a="${a}" class="${c}">${s}</button>`
 const fmt=(m,short=false)=>new Date(m+'-01T12:00').toLocaleDateString('pt-BR',{month:short?'short':'long',year:short?undefined:'numeric'}).replace(' de ',' ').replace('.','')
@@ -250,7 +251,7 @@ function dataPage(){
 function landing(){
  const period=monthly()
  const pay=sum(period.filter(out),total),receive=sum(period.filter(income),total)
- const colors={1:'red',7:'green',6:'',3:'gold',2:'',4:'green',5:'gold',8:'',10:'green'}
+ const colors={1:'red',7:'green',6:'',3:'gold',2:'',4:'green',5:'gold',8:'',10:'green',12:'gold'}
  return `<header class="top welcome"><h1>Início</h1>${btn('theme',icon(11)+'<span>Tema</span>')}</header>
  ${equilibriumBox()}
  <button type="button" class="overview" data-a="goto:0">
@@ -260,7 +261,7 @@ function landing(){
  </button>
  <div class="quick">${btn('register',icon(1)+'Registrar pagamento','primary')}${btn('scan',icon(0)+'Lançamento genérico · boleto ou Pix','primary')}${btn('new',icon(12)+'Nova despesa','soft')}${btn('income',icon(13)+'Nova entrada','soft')}</div>
  <h2 class="modules-title">Módulos</h2><section class="modules" aria-label="Módulos financeiros">
- ${[1,7,6,3,2,10,11,5,4,8].map(i=>btn('goto:'+i,`<i class="${colors[i]||'red'}">${icon(i===10?19:i===11?5:i)}</i><span>${titles[i]}</span>${icon(17)}`)).join('')}</section>`
+ ${[1,7,12,6,3,2,10,11,5,4,8].map(i=>btn('goto:'+i,`<i class="${colors[i]||'red'}">${icon(i===10?19:i===11?5:i===12?13:i)}</i><span>${titles[i]}</span>${icon(17)}`)).join('')}</section>`
 }
 function menu(open){
  const toggle=$('#menu-toggle')
@@ -277,11 +278,11 @@ function render(){
  const wasOpen=$('#menu-toggle')?.getAttribute('aria-expanded')==='true'
  $('aside').innerHTML=`<button type="button" class="brand" data-a="page:9" aria-label="Eu e Meu Financeiro · Início"><i>${icon(15)}</i>Eu e Meu<br>Financeiro</button>
  <button type="button" id="menu-toggle" aria-controls="sections" data-a="menu"></button>
- <nav id="sections" aria-label="Navegação principal">${[9,0,1,2,3,4,5,6,7,10,11,8].map(i=>btn('page:'+i,icon(i===9?3:i===10?19:i===11?5:i)+titles[i],page===i?'active':'')).join('')}</nav><small>● &nbsp; Base local · v${db.revision}</small>`
+ <nav id="sections" aria-label="Navegação principal">${[9,0,1,2,3,4,5,6,7,12,10,11,8].map(i=>btn('page:'+i,icon(i===9?3:i===10?19:i===11?5:i===12?13:i)+titles[i],page===i?'active':'')).join('')}</nav><small>● &nbsp; Base local · v${db.revision}</small>`
  menu(wasOpen)
  $('nav .active').setAttribute('aria-current','page')
- main.innerHTML=(trail.length?`<p class="backbar">${btn('back','← Voltar para '+esc(titles[trail.at(-1).page]),'soft')}</p>`:'')+(page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):(page===7?btn('slip',icon(22)+'Importar holerite','soft'):'')+btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
- (page===0?dashboard():page===6?cards():page===8?dataPage():page===10?closingPage():page===11?feesPage():ledger()))
+ main.innerHTML=(trail.length?`<p class="backbar">${btn('back','← Voltar para '+esc(titles[trail.at(-1).page]),'soft')}</p>`:'')+(page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8&&page!==12?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===12?btn('lend',icon(9)+'Novo empréstimo','primary'):page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):(page===7?btn('slip',icon(22)+'Importar holerite','soft'):'')+btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
+ (page===0?dashboard():page===6?cards():page===8?dataPage():page===10?closingPage():page===11?feesPage():page===12?lendsPage():ledger()))
  const status=document.createElement('button')
  status.id='drive-state';status.dataset.a='page:8';status.textContent=syncLabel
  status.style.cssText='white-space:normal;overflow-wrap:anywhere;margin-bottom:12px;max-width:100%;font-size:12px'
@@ -301,13 +302,15 @@ function upperAll(data){
  for(const e of data.entries)fix(e,['name','party','group','quota'])
  for(const c of data.cards)fix(c,['name','brand'])
  for(const a of data.accounts||[])fix(a,['name','bank'])
+ for(const l of data.lends||[])fix(l,['name','notes'])
  return n
 }
 function modal(title,html,onSave,preview,submit='Salvar'){
  dlg.innerHTML=`<form><header><h2>${title}</h2>${btn('close','← Voltar')}</header>${html}<section id="preview"></section><output></output>${onSave?`<button class="primary">${submit}</button>`:''}</form>`
  let f=$('form')
  const read=()=>Object.fromEntries([...f.elements].filter(el=>el.name&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,upperField(el)?el.value.toLocaleUpperCase('pt-BR'):el.value]))
- f.oninput=()=>{try{$('output').textContent='';$('#preview').innerHTML=preview?.(read())||''}catch(e){$('#preview').innerHTML='';fail(e)}}
+ const folds=foldFields(f)
+ f.oninput=()=>{try{$('output').textContent='';$('#preview').innerHTML=preview?.(read())||''}catch(e){$('#preview').innerHTML='';fail(e)}finally{folds()}}
  f.onsubmit=async e=>{
    e.preventDefault()
    const submit=f.querySelector('button.primary:not([type])')
@@ -315,7 +318,37 @@ function modal(title,html,onSave,preview,submit='Salvar'){
    try{if(submit)submit.disabled=true;await onSave?.(read())}catch(err){fail(err)}finally{if(submit)submit.disabled=false}
  }
  dlg.showModal()
- if(preview)f.oninput()
+ if(preview)f.oninput();else folds()
+}
+// Tela mais limpa: cada campo aparece só com o nome e o valor atual; o campo abre ao tocar.
+function foldFields(f){
+ const items=[]
+ const shown=c=>{
+   if(c.tagName==='SELECT')return c.selectedOptions[0]?.text||'—'
+   if(!c.value)return ''
+   if(c.type==='date')return date(c.value)
+   return upperField(c)?c.value.toLocaleUpperCase('pt-BR'):c.value
+ }
+ for(const lb of f.querySelectorAll('section.grid > label')){
+   const c=lb.querySelector('input,select,textarea')
+   if(!c||['checkbox','hidden','file','radio'].includes(c.type))continue
+   const out=document.createElement('span');out.className='fold-val';c.after(out)
+   lb.classList.add('fold')
+   const open=()=>{if(lb.classList.contains('open'))return;lb.classList.add('open');c.focus();try{if(c.tagName==='SELECT'||c.type==='date')c.showPicker?.()}catch{}}
+   lb.addEventListener('click',e=>{if(!lb.classList.contains('open')){e.preventDefault();open()}})
+   lb.addEventListener('keydown',e=>{if(!lb.classList.contains('open')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open()}})
+   lb.tabIndex=0
+   c.addEventListener('focusout',()=>setTimeout(()=>{if(!lb.contains(document.activeElement)){lb.classList.remove('open');refresh(lb,c,out)}},150))
+   if(c.tagName==='SELECT')c.addEventListener('change',()=>setTimeout(()=>{lb.classList.remove('open');refresh(lb,c,out)},50))
+   items.push([lb,c,out])
+ }
+ function refresh(lb,c,out){
+   const v=shown(c);out.textContent=v||(c.required?'Toque para preencher':'—')
+   lb.classList.toggle('need',!v&&c.required);lb.classList.toggle('empty-val',!v)
+ }
+ // Antes de salvar, abre o que estiver faltando para o aviso do navegador aparecer no campo.
+ f.querySelector('button.primary:not([type])')?.addEventListener('click',()=>{for(const [lb,c] of items)if(!c.disabled&&!lb.hidden&&!c.checkValidity())lb.classList.add('open')},true)
+ return ()=>{for(const [lb,c,out] of items)if(!lb.classList.contains('open'))refresh(lb,c,out)}
 }
 function add(collection,item,action){
  let data=structuredClone(db);data[collection].push(item);save(data,action,item.id)
@@ -345,6 +378,23 @@ function startFor(c,t,sub){
  return [areaOf(s0)||(c===cats[2]?cats[2]:cats[1]),s0]
 }
 const repeatDefault=sub=>variableSubs.includes(sub)?'variavel':fixedSubs.includes(sub)?'fixa':''
+// Juros ao mês implícitos numa parcela fixa (tabela Price), por bisseção. Resultado em % × 10000.
+function impliedRate(P,n,pmt){
+ if(pmt*n<=P)return 0
+ let lo=0,hi=1
+ for(let k=0;k<80;k++){const m=(lo+hi)/2,v=m?P*m/(1-Math.pow(1+m,-n)):P/n;if(v>pmt)hi=m;else lo=m}
+ return Math.round((lo+hi)/2*1e6)
+}
+// Parcela do contrato: Price com a taxa implícita quando bate no centavo; senão, juros totais fixos (parcelas iguais).
+function fitParcel(P,n,pmt){
+ if(pmt*n===P)return {mode:modes[0],rate:0}
+ const r0=impliedRate(P,n,pmt)
+ for(const r of [r0,r0-1,r0+1,r0-2,r0+2]){
+   if(r<=0)continue
+   try{const a=schedule({id:'00000000-0000-0000-0000-000000000000',category:'Financiamentos',name:'x',party:'',issued:'2026-01-01',due:'2026-01-01',card:'',value:P,count:n,mode:modes[3],rate:r,fine:0,daily:0});if(a.slice(0,-1).every(x=>Math.abs(x.amount-pmt)<=1)&&Math.abs(a.at(-1).amount-pmt)<=n)return {mode:modes[3],rate:r}}catch{}
+ }
+ return {mode:modes[4],rate:pmt*n-P}
+}
 const scheduleKeys=['category','issued','due','card','value','count','mode','rate','fine','daily']
 function lockedPayments(t){
  const ids=new Set(schedule(t,db.cards).map(r=>r.id))
@@ -363,8 +413,15 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
    check(!cc||card,'Cadastre e selecione um cartão primeiro.')
    const count=incoming?1:+v.count
    const typed=number(v.value)
-   const value=v.per==='parcela'?typed*count:typed
-   let t={id,category:v.category,name:v.name.trim(),party:v.party.trim(),issued:v.issued,due:cc?invoice(v.issued,card):v.due,card:cc?v.card:'',value,count,mode:v.mode||modes[0],rate:incoming||v.mode===modes[0]?0:number(v.rate,v.mode===modes[4]?2:4),fine:incoming?0:number(v.fine,4),daily:incoming?0:number(v.daily,4)}
+   const value=v.per==='parcela'&&special[v.sub]!=='Financiamentos'?typed*count:typed
+   let t={id,category:v.category,name:v.name.trim(),party:v.party.trim(),issued:v.issued,due:cc?invoice(v.issued,card):v.due,card:cc?v.card:'',value,count,mode:v.mode||modes[0],rate:incoming||v.mode===modes[0]?0:number(v.rate,v.mode===modes[4]?2:4),fine:incoming?0:number(v.fine||'0',4),daily:incoming?0:Math.round(number(v.daily||'0',4)/30)}
+   if(!incoming&&special[v.sub]==='Financiamentos'){
+     const opt=x=>x&&String(x).trim()?number(x,4):0
+     const informed=t.mode===modes[0]||t.mode===modes[4]?0:t.rate,pmt=v.pmt&&v.pmt.trim()?number(v.pmt):0
+     if(pmt){check(pmt*count>=value,'A soma das parcelas não pode ser menor que o valor financiado.');Object.assign(t,fitParcel(value,count,pmt))}
+     check(pmt||t.mode===modes[0]||t.rate,'Informe a taxa de juros ao mês ou o valor da parcela do contrato.')
+     t.contract={rate:informed,pmt,cetm:opt(v.cetm),ceta:opt(v.ceta),implied:pmt?impliedRate(value,count,pmt):informed}
+   }
    const s2=v.sub||legacy[v.category]||''
    if(s2)t.sub=s2
    if(t.sub==='Cartão de crédito'&&!t.card&&v.billCard)t.billCard=v.billCard
@@ -389,7 +446,13 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  ${field('issued','Emissão / compra',d?.issued||start,'date','required')}${field('due','Primeiro vencimento',d?.due||start,'date','required')}
  ${incoming?'':`${select('card','Pagar no cartão de crédito? (entra na fatura)',[['','Não'],...db.cards.map(c=>[c.id,c.name])],t0?.card||cardId||'')}
  ${select('billCard','Qual cartão é esta fatura?',[['','Escolha'],...db.cards.map(c=>[c.id,c.name])],t0?.billCard||'')}
- ${integer('count','Parcelas / meses',d?.count||1)}${select('mode','Juros',modes,t0?.mode||(page===5?modes[3]:modes[0]))}${amount('rate','Taxa mensal % ou total R$',rateValue)}${amount('fine','Multa única %',t0?pct(t0.fine):'0')}${amount('daily','Mora diária %',t0?pct(t0.daily):'0')}
+ <h3 class="wide-field fin-only part">1. Contrato do financiamento</h3>
+ ${integer('count','Parcelas / meses',d?.count||1)}${select('mode','Juros',modes,t0?.mode||(page===5?modes[3]:modes[0]))}${amount('rate','Taxa mensal % ou total R$',t0?.contract?pct(t0.contract.rate||0):rateValue)}
+ ${field('pmt','Valor da parcela no contrato R$ (opcional)',t0?.contract?.pmt?cents(t0.contract.pmt):'','text','inputmode="decimal"')}${field('cetm','CET % ao mês (opcional)',t0?.contract?.cetm?pct(t0.contract.cetm):'','text','inputmode="decimal"')}${field('ceta','CET % ao ano (opcional)',t0?.contract?.ceta?pct(t0.contract.ceta):'','text','inputmode="decimal"')}
+ <p class="wide-field fin-only note">Preencha a taxa de juros ao mês <b>ou</b> o valor da parcela do contrato. Com a taxa, o sistema calcula a parcela; com a parcela, ele descobre os juros ao mês. O CET fica guardado para consulta.</p>
+ <h3 class="wide-field fin-only part">2. Condições do boleto em atraso <small>(só se o boleto ou o contrato informar)</small></h3>
+ ${amount('fine','Multa por atraso %',t0?pct(t0.fine):'0')}${amount('daily','Juros de atraso (mora) % ao mês',t0?(Math.round(t0.daily*30/100)/100).toString().replace('.',','):'0')}
+ <p class="wide-field fin-only note">Não sabe? Deixe 0. Em contratos de consumo a multa costuma ser de até 2% e a mora de 1% ao mês (cerca de 0,033% ao dia).</p>
  ${field('group','Grupo',t0?.group||'')}${field('quota','Cota',t0?.quota||'')}${amount('bid','Lance R$',t0?.bid?cents(t0.bid):'0')}${field('awarded','Contemplado','sim','checkbox',t0?.awarded?'checked':'')}`}
  </section>${t0?`<p class="danger-zone">${btn('del:'+t0.id,icon(18)+'Excluir lançamento','danger')}</p>`:''}`,v=>{
  let t=build(v),a=schedule(t,db.cards)
@@ -429,6 +492,18 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
    $('[name=category]').value=cat;v.category=cat
    if(special[subEl.value]==='Financiamentos'&&$('[name=mode]')&&!t0&&subEl.dataset.mode!==subEl.value){subEl.dataset.mode=subEl.value;$('[name=mode]').value=modes[3];$('[name=per]').value='total'}
  }
+ // Financiamentos: duas partes (contrato e boleto em atraso).
+ {
+   const fin=!incoming&&special[$('[name=sub]')?.value]==='Financiamentos'
+   for(const el of dlg.querySelectorAll('.fin-only'))el.hidden=!fin
+   for(const k of ['pmt','cetm','ceta']){const el=$('[name='+k+']');if(el){el.parentElement.hidden=!fin;el.disabled=!fin}}
+   const per=$('[name=per]');if(per){per.parentElement.hidden=fin;if(fin)per.value='total'}
+   const val=$('[name=value]'),head=dlg.querySelector('h3.part')
+   if(val){val.previousSibling.textContent=fin?'Valor financiado (contratado) R$':'Valor R$';if(fin&&head&&head.nextElementSibling!==val.parentElement)head.after(val.parentElement)}
+   const rl=$('[name=rate]');if(rl)rl.previousSibling.textContent=fin?'Taxa de juros do contrato % ao mês':'Taxa mensal % ou total R$'
+   const cl=$('[name=count]');if(cl)cl.previousSibling.textContent=fin?'Prazo (quantidade de parcelas)':'Parcelas / meses'
+   const rp=$('[name=repeat]');if(rp&&fin){rp.value='';rp.parentElement.hidden=true;const mo=$('[name=months]');if(mo)mo.parentElement.hidden=true}else if(rp)rp.parentElement.hidden=false
+ }
  let cc=v.category===cats[8]
  const rep=$('[name=repeat]')
  if(rep){
@@ -440,7 +515,7 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  const bc=$('[name=billCard]');if(bc){const show=$('[name=sub]')?.value==='Cartão de crédito'&&!$('[name=card]')?.value&&db.cards.length>0;bc.parentElement.hidden=!show;bc.disabled=!show;const cd=$('[name=card]');if(cd&&$('[name=sub]')?.value==='Cartão de crédito'){cd.value='';cd.parentElement.hidden=true;cd.disabled=true}}
  for(let k of ['group','quota','bid','awarded','card','due','rate']){
  let el=$('[name='+k+']')
- if(el)el.disabled=el.parentElement.hidden=k==='card'?(!db.cards.length||$('[name=sub]')?.value==='Cartão de crédito'):k==='due'?cc:k==='rate'?v.mode===modes[0]:v.category!==cats[3]
+ if(el)el.disabled=el.parentElement.hidden=k==='card'?(!db.cards.length||$('[name=sub]')?.value==='Cartão de crédito'):k==='due'?cc:k==='rate'?($('[name=mode]')?.value||v.mode)===modes[0]:v.category!==cats[3]
  }
 
  if(!v.value||!v.name)return 'Informe a descrição e o valor para ver a prévia.'
@@ -448,7 +523,9 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  let a=schedule(b,db.cards).map(x=>settle(x,[]))
  const cardNote=b.card?`<p class="note">Compra no cartão ${esc(db.cards.find(c=>c.id===b.card)?.name||'')}: o vencimento segue a fatura, <b>${date(b.due)}</b>. Para lançar a conta da fatura com o vencimento que você escolher, deixe "Pagar no cartão de crédito?" em Não e use o tipo Cartão de crédito (fatura).</p>`:''
  if(rep?.value){const n=+($('[name=months]')?.value||0);return cardNote+`<p>${rep.value==='fixa'?'Conta fixa':'Conta variável'}: ${n} contas mensais de ${money(b.value)} a partir de ${date(b.due)}${rep.value==='variavel'?'. Os próximos meses entram como estimativa; quando chegar a conta (QR Code, boleto ou extrato), o valor real substitui a estimativa.':''}</p>`}
- return cardNote+`<p>Total ${money(b.value)} em ${b.count} ${b.count>1?'parcelas':'parcela'} · Parcelas a partir de ${money(Math.min(...a.map(x=>x.amount)))} · Atraso ${money(sum(a,x=>x.fine+x.mora))} · Total hoje <b>${money(sum(a,'left'))}</b></p><details ${b.count<=12?'open':''}><summary>Prévia das parcelas</summary>${a.map(x=>`<p>${x.i} · ${date(x.due)} · ${money(x.left)}<small>Amortização ${money(x.principal)} · Juros ${money(x.interest)} · Saldo principal ${money(x.balance)}</small></p>`).join('')}</details>`
+ const pctTxt=x=>(x/10000).toLocaleString('pt-BR',{maximumFractionDigits:4})+'%'
+ const finNote=b.contract?`<p class="note">Contrato: ${b.contract.pmt?`parcela informada ${money(b.contract.pmt)} → juros de <b>${pctTxt(b.contract.implied)} ao mês</b>${b.contract.rate?` (taxa do contrato ${pctTxt(b.contract.rate)}; a diferença costuma ser seguro, tarifas e IOF embutidos)`:''}`:`juros de ${pctTxt(b.contract.rate)} ao mês → parcela de <b>${money(a[0].amount)}</b>`}${b.contract.cetm||b.contract.ceta?` · CET ${[b.contract.cetm&&pctTxt(b.contract.cetm)+' a.m.',b.contract.ceta&&pctTxt(b.contract.ceta)+' a.a.'].filter(Boolean).join(' / ')}`:''} · total a prazo ${money(sum(a,'amount'))}.${b.fine||b.daily?` Boleto em atraso: multa ${pctTxt(b.fine)} + mora ${(b.daily*30/10000).toLocaleString('pt-BR',{maximumFractionDigits:2})}% ao mês.`:''}</p>`:''
+ return finNote+cardNote+`<p>Total ${money(b.value)} em ${b.count} ${b.count>1?'parcelas':'parcela'} · Parcelas a partir de ${money(Math.min(...a.map(x=>x.amount)))} · Atraso ${money(sum(a,x=>x.fine+x.mora))} · Total hoje <b>${money(sum(a,'left'))}</b></p><details ${b.count<=12?'open':''}><summary>Prévia das parcelas</summary>${a.map(x=>`<p>${x.i} · ${date(x.due)} · ${money(x.left)}<small>Amortização ${money(x.principal)} · Juros ${money(x.interest)} · Saldo principal ${money(x.balance)}</small></p>`).join('')}</details>`
  },t0?'Salvar alterações':'Salvar')
  // Troca de grupo atualiza a lista de tipos na hora (independe do evento de digitação do navegador).
  const areaSel=$('[name=area]'),subSel=$('[name=sub]')
@@ -1031,6 +1108,11 @@ document.onclick=async e=>{
  case 'register':return chooser()
  case 'receipt':return await viewReceipt(k)
  case 'card':return newCard()
+ case 'lend':return lendForm()
+ case 'lendedit':{if(dlg.open)dlg.close();return lendForm(k)}
+ case 'lendpay':{if(dlg.open)dlg.close();return lendReceive(k)}
+ case 'lenddel':{if(dlg.open)dlg.close();return lendRemove(k)}
+ case 'lendvoid':return lendVoid(k)
  case 'award':{
  let copy=structuredClone(db),t=copy.entries.find(x=>x.id===k)
  t.awarded=!t.awarded;return save(copy,'Contemplação alterada',k)
@@ -1084,3 +1166,95 @@ setInterval(()=>{if(!document.hidden)sync()},15000)
 render()
 try{const copy=structuredClone(db);if(!invalidLocal&&upperAll(copy))save(copy,'Textos convertidos para maiúsculas',copy.id)}catch(e){console.warn(e)}
 if(drive.hosted())sync()
+
+// ---------- Emprestei: dinheiro emprestado a terceiros ----------
+// Não entra no saldo projetado nem no ponto de equilíbrio: é crédito a receber, com risco de inadimplência.
+const pctShow=x=>(x/10000).toLocaleString('pt-BR',{maximumFractionDigits:4})+'%'
+const lendMode=l=>l.mode==='sem'||!l.rate?'Sem juros':(l.mode==='simples'?'Juros simples ':'Juros compostos ')+pctShow(l.rate)+' ao mês'
+function lendsPage(){
+ const list=(db.lends||[]).filter(l=>!l.deleted).map(l=>lendStatus(l,db.lendPays||[]))
+ list.sort((a,b)=>(a.done-b.done)||(b.lateCount-a.lateCount)||((a.next?.due||'9')<(b.next?.due||'9')?-1:1))
+ const open=list.filter(x=>!x.done),done=list.filter(x=>x.done)
+ const card=st=>{
+   const l=st.lend,link=whats(l.phone)
+   const pays=(db.lendPays||[]).filter(p=>p.lend===l.id&&!p.voided).sort((a,b)=>a.date.localeCompare(b.date))
+   return `<article class="lend ${st.lateCount?'late':st.done?'done':''}">
+   <header><h2>${esc(l.name)}</h2><span class="chip ${st.lateCount?'red':st.done?'green':'gold'}">${st.status}</span></header>
+   <p class="lend-phone">${l.phone?`${icon(23)} <a href="tel:${esc(l.phone.replace(/[^\d+]/g,''))}">${esc(l.phone)}</a>${link?` · <a href="${link}" target="_blank" rel="noopener">WhatsApp</a>`:''}`:`<span class="muted">Sem telefone</span> · ${btn('lendedit:'+l.id,'Adicionar telefone','link')}`}</p>
+   <div class="facts"><span>Emprestado<b>${money(l.value)}</b><small>${date(l.date)}</small></span><span>${esc(lendMode(l))}<b>${money(st.total)}</b><small>${l.count}× · juros ${money(st.interest)}</small></span><span>Falta receber<b class="${st.lateCount?'red':''}">${money(st.left)}</b><small>${st.next?'próxima '+date(st.next.due):'quitado'}</small></span></div>
+   <details ${st.lateCount||l.count<=6&&!st.done?'open':''}><summary>Parcelas (${st.parcels.filter(p=>!p.left).length}/${l.count} recebidas)</summary>
+   ${st.parcels.map(p=>`<p class="parcel ${p.late?'red':!p.left?'green':''}">${p.i}/${l.count} · ${date(p.due)} · ${money(p.value)} <small>${p.status}${p.paid&&p.left?' · falta '+money(p.left):''}</small></p>`).join('')}
+   ${pays.length?`<p class="muted">Recebimentos: ${pays.map(p=>`${date(p.date)} ${money(p.value)}${p.tx?' (extrato)':` ${btn('lendvoid:'+p.id,'estornar','link')}`}`).join(' · ')}</p>`:''}</details>
+   ${l.notes?`<p class="muted">${esc(l.notes)}</p>`:''}
+   <div class="row-acts">${st.done?'':btn('lendpay:'+l.id,'Registrar recebimento','primary')}${btn('lendedit:'+l.id,icon(20)+'<span>Editar</span>','soft edit')}${btn('lenddel:'+l.id,icon(18)+'<span>Excluir</span>','soft')}</div></article>`
+ }
+ return `<section class="metrics">
+ ${metric('Crédito a receber de terceiros',money(sum(open,'left')),13,'gold')}
+ ${metric('Em atraso',money(sum(open,'late')),10,'red')}
+ ${metric('Já recebido de volta',money(sum(list,'received')),7,'green')}
+ ${metric('Pessoas com saldo',String(open.length),16)}</section>
+ <p class="note">Estes valores <b>não entram no saldo projetado nem no ponto de equilíbrio</b> e não servem de garantia para pagar suas despesas: são crédito a receber de terceiros, com risco de não pagamento.</p>
+ ${open.length?open.map(card).join(''):emptyMsg('Nenhum empréstimo em aberto. Toque em Novo empréstimo para lançar.')}
+ ${done.length?`<details class="done-list"><summary>Quitados (${done.length})</summary>${done.map(card).join('')}</details>`:''}`
+}
+function lendForm(id){
+ const l0=id?(db.lends||[]).find(l=>l.id===id):null
+ const own=db.accounts.filter(a=>a.kind!=='cartão')
+ const d=l0?.date||today(),cents=x=>(x/100).toFixed(2).replace('.',',')
+ const read=v=>{
+   const rate=v.rate&&v.rate.trim()?number(v.rate,4):0
+   const l={id:l0?.id||uid(),name:v.name.trim(),phone:(v.phone||'').trim(),value:number(v.value),date:v.date,count:+v.count||1,first:v.first,mode:rate?v.mode||'simples':'sem',rate,notes:(v.notes||'').trim(),updated:new Date().toISOString()}
+   if(l.mode==='sem')l.rate=0
+   if(v.account)l.account=v.account
+   if(l0?.tx){l.tx=l0.tx;l.account=l0.account}
+   checkLend(l);return l
+ }
+ modal(l0?'Editar empréstimo':'Novo empréstimo · Emprestei',`<section class="grid">
+ ${required('name','Nome da pessoa').replace('value=""',`value="${esc(l0?.name||'')}"`)}
+ ${field('phone','Telefone / WhatsApp',l0?.phone||'','tel','inputmode="tel" placeholder="(11) 91234-5678"')}
+ ${amount('value','Valor emprestado R$',l0?cents(l0.value):'')}
+ ${field('date','Data do empréstimo',d,'date','required')}
+ ${integer('count','Em quantas parcelas vai devolver',l0?.count||1)}
+ ${field('first','Prazo combinado · 1º vencimento',l0?.first||shift(d,1),'date','required')}
+ ${select('mode','Tipo de juros',lendModes.filter(m=>m[0]!=='sem'),l0&&l0.mode!=='sem'?l0.mode:'simples')}
+ ${field('rate','Juros % ao mês (vazio = sem juros)',l0?.rate?(l0.rate/10000).toString().replace('.',','):'','text','inputmode="decimal"')}
+ ${own.length&&!l0?.tx?select('account','Saiu de qual conta? (opcional)',[['','Não informar'],...own.map(a=>[a.id,a.name])],l0?.account||''):''}
+ ${field('notes','Observação (opcional)',l0?.notes||'')}</section>`,
+ v=>{const l=read(v),data=structuredClone(db);data.lends=data.lends||[];data.lendPays=data.lendPays||[]
+   if(l0){const i=data.lends.findIndex(x=>x.id===l0.id);data.lends[i]=l}else data.lends.push(l)
+   page=12;save(data,l0?'Empréstimo a terceiros alterado':'Empréstimo a terceiros lançado',l.id)},
+ v=>{
+   const m=$('[name=mode]');if(m)m.parentElement.hidden=!(v.rate&&v.rate.trim()&&v.rate.trim()!=='0')
+   if(!v.name||!v.value)return 'Informe o nome e o valor para ver as parcelas.'
+   const l=read(v),st=lendStatus(l,db.lendPays||[])
+   return `<p>${esc(lendMode(l))} · total a receber <b>${money(st.total)}</b>${st.interest?` (juros ${money(st.interest)})`:''}</p><details ${l.count<=12?'open':''}><summary>Parcelas</summary>${st.parcels.map(p=>`<p>${p.i}/${l.count} · ${date(p.due)} · ${money(p.value)}</p>`).join('')}</details>`
+ })
+}
+function lendReceive(id){
+ const l=db.lends.find(x=>x.id===id),st=lendStatus(l,db.lendPays||[])
+ const own=db.accounts.filter(a=>a.kind!=='cartão')
+ modal('Recebimento · '+esc(l.name),`<p class="note">Falta receber ${money(st.left)}${st.next?` · próxima parcela ${st.next.i}/${l.count} de ${money(st.next.left)} em ${date(st.next.due)}`:''}.</p><section class="grid">
+ ${field('date','Data do recebimento',today(),'date',`required max="${today()}" min="${l.date}"`)}
+ ${amount('value','Valor recebido R$',((st.next?.left||st.left)/100).toFixed(2).replace('.',','))}
+ ${own.length?select('account','Recebido em (opcional)',[['','Não informar'],...own.map(a=>[a.id,a.name])],''):''}</section>`,
+ v=>{
+   const value=number(v.value);check(value>0,'Informe o valor recebido.');check(value<=st.left,`O valor passa do que falta receber (${money(st.left)}).`)
+   const data=structuredClone(db);data.lendPays=data.lendPays||[]
+   data.lendPays.push({id:uid(),lend:l.id,date:v.date,value,...(v.account?{account:v.account}:{}),updated:new Date().toISOString()})
+   page=12;save(data,'Recebimento de empréstimo a terceiros',l.id)
+   toast(value===st.left?`${l.name} quitou o empréstimo.`:`Recebido ${money(value)} de ${l.name}. Falta ${money(st.left-value)}.`,'alert-green',7000)
+ })
+}
+function lendRemove(id){
+ const l=db.lends.find(x=>x.id===id)
+ if(!confirm(`Excluir o empréstimo de ${l.name}? Os recebimentos registrados também saem da lista.`))return
+ const data=structuredClone(db),x=data.lends.find(x=>x.id===id),at=new Date().toISOString()
+ Object.assign(x,{deleted:true,updated:at});for(const p of data.lendPays)if(p.lend===id&&!p.voided&&!p.tx)Object.assign(p,{voided:true,updated:at})
+ save(data,'Empréstimo a terceiros excluído',id)
+}
+function lendVoid(id){
+ const p=db.lendPays.find(x=>x.id===id)
+ if(!confirm(`Estornar o recebimento de ${money(p.value)} em ${date(p.date)}?`))return
+ const data=structuredClone(db);Object.assign(data.lendPays.find(x=>x.id===id),{voided:true,updated:new Date().toISOString()})
+ if(dlg.open)dlg.close();save(data,'Recebimento de empréstimo estornado',p.lend)
+}

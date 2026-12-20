@@ -99,8 +99,8 @@ export function settle(row,payments,at=today()){
  let left=base+fees
  return {...row,base,left,paid,fine,mora,feesPaid,extraPaid,overdue:left>0&&at>row.due,status:!left?(row.income?'Recebida':'Paga'):paid?'Parcial':at>row.due?'Vencida':'Aberta'}
 }
-export const extra=['accounts','transactions','statements','closings','payrolls']
-export const empty=()=>({version:1,id:uid(),revision:0,cards:[],entries:[],payments:[],audit:[],accounts:[],transactions:[],statements:[],closings:[],payrolls:[]})
+export const extra=['accounts','transactions','statements','closings','payrolls','lends','lendPays']
+export const empty=()=>({version:1,id:uid(),revision:0,cards:[],entries:[],payments:[],audit:[],accounts:[],transactions:[],statements:[],closings:[],payrolls:[],lends:[],lendPays:[]})
 export const sum=(a,key)=>a.reduce((s,x)=>s+(typeof key==='function'?key(x):x[key]),0)
 export function rows(db,at=today()){
  const ids=new Set(),by=new Map()
@@ -118,6 +118,9 @@ export function rows(db,at=today()){
  for(let x of db.transactions){unique(x);txs.add(x.id);check(accounts.has(x.account)&&valid(x.date)&&Number.isSafeInteger(x.amount)&&x.amount&&label(x.memo)&&typeof x.kind==='string','Movimento de extrato inválido.')}
  for(let x of db.statements){unique(x);check(accounts.has(x.account)&&valid(x.date)&&Number.isSafeInteger(x.balance),'Saldo de extrato inválido.')}
  for(let x of db.payrolls){unique(x);check(/^\d{4}-\d{2}$/.test(x.ref)&&valid(x.pay)&&Number.isSafeInteger(x.net)&&Array.isArray(x.items),'Holerite inválido.')}
+ const lendIds=new Set()
+ for(let x of db.lends){unique(x);lendIds.add(x.id);check(label(x.name)&&Number.isSafeInteger(x.value)&&x.value>0&&int(x.count,360,1)&&valid(x.date)&&valid(x.first)&&(!x.account||accounts.has(x.account))&&(!x.tx||txs.has(x.tx)),'Empréstimo a terceiros inválido.')}
+ for(let x of db.lendPays){unique(x);check(lendIds.has(x.lend)&&valid(x.date)&&Number.isSafeInteger(x.value)&&x.value>0&&(!x.account||accounts.has(x.account))&&(!x.tx||txs.has(x.tx)),'Recebimento de empréstimo inválido.')}
  for(let x of db.closings){unique(x);check(/^\d{4}-\d{2}$/.test(x.month)&&Array.isArray(x.balances),'Fechamento inválido.')}
  let list=db.entries.flatMap(t=>{unique(t);return schedule(t,db.cards)})
  for(let x of list)by.set(x.id,[])

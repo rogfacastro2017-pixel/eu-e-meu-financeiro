@@ -151,3 +151,23 @@ test('fatura já paga e detalhada depois: itens entram pagos e o saldo não muda
  assert.ok(all.every(r=>r.left===0));assert.equal(all.reduce((s,r)=>s+r.amount,0),50000)
  assert.equal(balances(d,rows(d),'2026-12')[0].system,before)
 })
+test('Emprestei: saída e devolução pelo extrato mexem só no saldo da conta, nunca em despesas/entradas',async()=>{
+ const {lendStatus,lendParcels}=await import('./lends.js')
+ const {d,acc}=base()
+ const l={id:uid(),name:'JOAO DA SILVA',phone:'11988887777',value:100000,date:'2026-12-02',count:4,first:'2027-01-02',mode:'simples',rate:20000,notes:''};d.lends.push(l)
+ assert.deepEqual(lendParcels(l).map(p=>p.value),[27000,27000,27000,27000])
+ const out={fitid:'o',date:'2026-12-02',amount:-100000,memo:'PIX ENVIADO JOAO DA SILVA'}
+ const s1=suggest(d,rows(d),acc.id,out);assert.equal(s1.value,'emprestimo:'+l.id)
+ apply(d,acc.id,[{x:out,choice:s1.value}])
+ const back={fitid:'b',date:'2026-12-18',amount:27000,memo:'PIX RECEBIDO JOAO SILVA'}
+ const s2=suggest(d,rows(d),acc.id,back);assert.equal(s2.value,'devolucao:'+l.id)
+ apply(d,acc.id,[{x:back,choice:s2.value}])
+ assert.equal(rows(d).length,0,'nada vira despesa ou entrada')
+ assert.equal(balances(d,rows(d),'2026-12')[0].system,100000-100000+27000)
+ const st=lendStatus(l,d.lendPays,'2026-12-20');assert.equal(st.left,81000);assert.equal(st.parcels[0].status,'Recebida')
+ // sem extrato: empréstimo e recebimento manuais com conta informada
+ const l2={id:uid(),name:'MARIA',phone:'',value:5000,date:'2026-12-10',count:1,first:'2027-01-10',mode:'sem',rate:0,notes:'',account:acc.id};d.lends.push(l2)
+ d.lendPays.push({id:uid(),lend:l2.id,date:'2026-12-15',value:5000,account:acc.id})
+ rows(d);assert.equal(balances(d,rows(d),'2026-12')[0].system,27000)
+ assert.equal(lendStatus(l2,d.lendPays).done,true)
+})
