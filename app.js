@@ -1,15 +1,15 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220o'
-import * as drive from './driveSync.js?v=20261220o'
-import * as receipts from './receipts.js?v=20261220o'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220o'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220o'
-import * as ofx from './ofx.js?v=20261220o'
-import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220o'
-import {decode} from './codes.js?v=20261220o'
-import {lendModes,lendParcels,lendStatus,checkLend,whats,foldName,nextCode,codeTxt,findPerson,linkPeople} from './lends.js?v=20261220o'
-import * as scanner from './scanner.js?v=20261220o'
-import {buildPdf,download as downloadPdf} from './report.js?v=20261220o'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220o'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220p'
+import * as drive from './driveSync.js?v=20261220p'
+import * as receipts from './receipts.js?v=20261220p'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220p'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220p'
+import * as ofx from './ofx.js?v=20261220p'
+import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220p'
+import {decode} from './codes.js?v=20261220p'
+import {lendModes,lendParcels,lendStatus,checkLend,whats,foldName,nextCode,codeTxt,findPerson,linkPeople} from './lends.js?v=20261220p'
+import * as scanner from './scanner.js?v=20261220p'
+import {buildPdf,download as downloadPdf} from './report.js?v=20261220p'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220p'
 const dlg=document.querySelector("dialog"),$=s=>(dlg.open&&dlg.querySelector(s))||document.querySelector(s),main=document.querySelector("main")
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -230,8 +230,8 @@ function ledger(){
 function cards(){
  return btn('card','+ Cadastrar cartão')+(db.cards.length?db.cards.map(c=>{
  let a=all.filter(x=>x.t.card===c.id),bill=a.filter(x=>x.due.startsWith(month))
- return `<article><header><h2>${icon(6)}${esc(c.name)} · ${esc(c.brand)}</h2>${btn('buy:'+c.id,'+ Compra','soft')}</header>
- Fecha dia ${c.close} · Vence dia ${c.day}<p>Disponível <b>${money(c.limit-sum(a,'base'))}</b> de ${money(c.limit)}</p>
+ return `<article><header><h2>${icon(6)}${esc(c.name)} · ${esc(c.brand)}</h2>${btn('cardedit:'+c.id,icon(20)+'<span>Editar</span>','soft edit')}${btn('buy:'+c.id,'+ Compra','soft')}</header>
+ ${c.bank?`<small>Banco emissor: ${esc((c.bankCode?c.bankCode+' · ':'')+c.bank)}</small><br>`:`<small class="red">Sem banco emissor · ${btn('cardedit:'+c.id,'informar agora','link')}</small><br>`}Fecha dia ${c.close} · Vence dia ${c.day}<p>Disponível <b>${money(c.limit-sum(a,'base'))}</b> de ${money(c.limit)}</p>
  Fatura ${money(sum(bill,total))} · A pagar ${money(sum(bill,'left'))}${list(bill)}</article>`
  }).join(''):emptyMsg('Cadastre um cartão para lançar compras.'))
 }
@@ -319,6 +319,7 @@ function modal(title,html,onSave,preview,submit='Salvar'){
  let f=$('form')
  const read=()=>Object.fromEntries([...f.elements].filter(el=>el.name&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,upperField(el)?el.value.toLocaleUpperCase('pt-BR'):el.value]))
  moneyMask(f)
+ wireBankPicker(f)
  const folds=foldFields(f)
  f.oninput=()=>{try{$('output').textContent='';$('#preview').innerHTML=preview?.(read())||''}catch(e){$('#preview').innerHTML='';fail(e)}finally{folds()}}
  f.onsubmit=async e=>{
@@ -363,16 +364,50 @@ function foldFields(f){
 function add(collection,item,action){
  let data=structuredClone(db);data[collection].push(item);save(data,action,item.id)
 }
-function newCard(after){
- modal('Novo cartão',`${after?'<p class="note">Depois de salvar, você volta para o lançamento da fatura.</p>':''}<section class="grid">${required('name','Nome do cartão (ex.: NUBANK, ITAÚ PERSONNALITÉ)')}${field('bank','Banco emissor',``,'text','list="dl-banks" autocomplete="off" required')}${listOf('dl-banks',banks.slice(0,-1))}${select('brand','Bandeira',brands,'Mastercard')}${amount('limit','Limite R$','')}${select("close","Dia do fechamento da fatura",monthDays,'20')}${select("day","Dia do vencimento da fatura",monthDays,'27')}</section>`,v=>{
-   const card={...v,id:uid(),name:v.name.trim(),bank:(v.bank||'').trim(),limit:number(v.limit),day:+v.day,close:+v.close}
-   add('cards',card,'Cartão cadastrado')
+function newCard(after,id){
+ const c0=id?db.cards.find(c=>c.id===id):null,cents=x=>(x/100).toFixed(2).replace('.',',')
+ modal(c0?'Editar cartão':'Novo cartão',`${after?'<p class="note">Depois de salvar, você volta para o lançamento da fatura.</p>':''}<section class="grid">${required('name','Nome do cartão (ex.: NUBANK, ITAÚ PERSONNALITÉ)').replace('value=""',`value="${esc(c0?.name||'')}"`)}
+ ${bankPicker(c0?.bank)}
+ ${select('brand','Bandeira',brands,c0?.brand?brands.find(b=>b.toUpperCase()===c0.brand.toUpperCase())||'Outra':'Mastercard')}${amount('limit','Limite R$',c0?cents(c0.limit):'')}${select("close","Dia do fechamento da fatura",monthDays,String(c0?.close||20))}${select("day","Dia do vencimento da fatura",monthDays,String(c0?.day||27))}</section>`,v=>{
+   const bank=bankValue(v);check(bank,'Escolha o banco emissor do cartão.')
+   const card={...(c0||{}),id:c0?.id||uid(),name:v.name.trim(),brand:v.brand,bank,limit:number(v.limit),day:+v.day,close:+v.close,updated:new Date().toISOString()}
+   const code=bankCode(bank);if(code&&code!=='—')card.bankCode=code;else delete card.bankCode
+   if(c0){const data=structuredClone(db);data.cards[data.cards.findIndex(x=>x.id===c0.id)]=card;save(data,'Cartão alterado',card.id)}
+   else add('cards',card,'Cartão cadastrado')
    if(after)setTimeout(()=>after(card.id),50)
  })
 }
 // Listas usadas nos formulários
 const brands=['Visa','Mastercard','Elo','American Express','Hipercard','Diners Club','Discover','JCB','Cabal','Banescard','Sorocred','Outra']
 const banks=['Nubank','Itaú','Bradesco','Banco do Brasil','Caixa Econômica Federal','Santander','Inter','C6 Bank','BTG Pactual','XP','Sicoob','Sicredi','Banrisul','BRB','Banestes','Banco do Nordeste','Safra','Banco Pan','Original','Neon','Next','PagBank','Mercado Pago','PicPay','Will Bank','Agibank','Daycoval','Cora','Stone','InfinitePay','Outro']
+// Bancos com o número (código COMPE). Os emissores sem código ficam com '—'.
+const bankList=[['001','Banco do Brasil'],['003','Banco da Amazônia'],['004','Banco do Nordeste'],['021','Banestes'],['025','Banco Alfa'],['033','Santander'],['037','Banpará'],['041','Banrisul'],['047','Banese'],['069','Crefisa'],['070','BRB (Banco de Brasília)'],['077','Inter'],['085','Ailos'],['104','Caixa Econômica Federal'],['121','Agibank'],['136','Unicred'],['197','Stone'],['208','BTG Pactual'],['212','Banco Original'],['218','BS2'],['237','Bradesco'],['237','Next (Bradesco)'],['254','Paraná Banco'],['260','Nubank (Nu Pagamentos)'],['280','Willbank'],['290','PagBank (PagSeguro)'],['318','BMG'],['323','Mercado Pago'],['335','Digio'],['336','C6 Bank'],['340','Superdigital'],['341','Itaú Unibanco'],['348','XP'],['368','Banco Carrefour (CSF)'],['380','PicPay'],['389','Mercantil do Brasil'],['403','Cora'],['422','Safra'],['536','Neon Pagamentos'],['623','Banco Pan'],['633','Rendimento'],['654','Digimais'],['655','Banco BV (Votorantim)'],['707','Daycoval'],['735','Banco Neon'],['739','Cetelem'],['745','Citibank'],['746','Modal'],['748','Sicredi'],['756','Sicoob'],['—','Porto Bank (Porto Seguro)'],['—','Realize (Renner)'],['—','Midway (Riachuelo)']]
+const bankLabel=([c,n])=>c==='—'?n:`${c} · ${n}`
+// Seletor de banco: campo de busca em cima + lista suspensa com número e nome.
+function bankPicker(current,label='Banco emissor'){
+ const cur=String(current||'').toLocaleUpperCase('pt-BR'),hit=bankList.find(b=>b[1].toLocaleUpperCase('pt-BR')===cur)
+ const other=cur&&!hit
+ return `${field('bankq','Buscar banco (digite nome ou número)','','search','autocomplete="off" data-bankq')}
+ <label>${label}<select name="bank" required data-bank>${'<option value="">Escolha o banco</option>'+bankList.map(b=>`<option value="${esc(b[1])}" data-code="${b[0]}" ${hit===b?'selected':''}>${esc(bankLabel(b))}</option>`).join('')}<option value="__outro" ${other?'selected':''}>Outro (digitar o nome)</option></select></label>
+ ${field('bankOther','Nome do banco',other?current:'','text','data-bankother')}`
+}
+function wireBankPicker(f){
+ const q=f.querySelector('[data-bankq]'),sel=f.querySelector('[data-bank]'),oth=f.querySelector('[data-bankother]')
+ if(!sel)return
+ const all=[...sel.options]
+ const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+ const showOther=()=>{const on=sel.value==='__outro';oth.closest('label').hidden=!on;oth.required=on}
+ q?.addEventListener('input',()=>{
+   const t=norm(q.value.trim())
+   sel.replaceChildren(...all.filter(o=>!o.value||o.value==='__outro'||!t||norm(o.text).includes(t)))
+   const first=[...sel.options].find(o=>o.value&&o.value!=='__outro')
+   if(t&&first){sel.value=first.value}
+   showOther();f.dispatchEvent(new Event('input'))
+ })
+ sel.addEventListener('change',showOther);showOther()
+}
+const bankValue=v=>v.bank==='__outro'?(v.bankOther||'').trim():v.bank||''
+const bankCode=name=>bankList.find(b=>b[1]===name)?.[0]
 const monthDays=Array.from({length:31},(_,i)=>[String(i+1),'Dia '+(i+1)])
 const listOf=(id,items)=>`<datalist id="${id}">${[...new Set(items.filter(Boolean))].slice(0,300).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`
 const used=k=>[...new Set(db.entries.filter(e=>!e.deleted&&e[k]).sort((a,b)=>(b.updated||'').localeCompare(a.updated||'')).map(e=>e[k]))]
@@ -962,11 +997,11 @@ function accountForm(id){
  const cents=x=>x===undefined||x===null||x===''?'':(x<0?'-':'')+(Math.abs(x)/100).toFixed(2).replace('.',',')
  modal(a?'Editar conta':'Nova conta',`<section class="grid">${required('name','Nome (ex.: Nubank, Itaú corrente)').replace('value=""',`value="${esc(a?.name||'')}"`)}
  ${select('kind','Tipo',[['corrente','Conta corrente'],['poupança','Poupança / investimento'],['cartão','Cartão de crédito'],['dinheiro','Dinheiro (carteira)']],a?.kind||'corrente')}
- ${field('bank','Banco',a?.bank||'','text','list="dl-banks" autocomplete="off"')}${listOf('dl-banks',banks.slice(0,-1))}${field('number','Número da conta (para reconhecer o OFX)',a?.number||'')}
+ ${bankPicker(a?.bank,'Banco').replace(' required data-bank',' data-bank')}${field('number','Número da conta (para reconhecer o OFX)',a?.number||'')}
  ${select('card','Cartão cadastrado',[['','Escolha'],...db.cards.map(c=>[c.id,c.name])],a?.card||'')}
  ${field('opening','Saldo inicial R$ (vazio = pegar do 1º OFX)',cents(a?.opening),'text','inputmode="decimal"')}${field('openingDate','Data do saldo inicial',a?.openingDate||'','date')}</section>`,v=>{
    const opening=v.opening.trim()?(v.opening.trim().startsWith('-')?-number(v.opening.trim().slice(1)):number(v.opening)):undefined
-   const acc={...(a||{}),id:a?.id||uid(),name:v.name.trim(),kind:v.kind,bank:v.bank.trim(),number:v.number.trim(),updated:new Date().toISOString()}
+   const acc={...(a||{}),id:a?.id||uid(),name:v.name.trim(),kind:v.kind,bank:bankValue(v),number:v.number.trim(),updated:new Date().toISOString()}
    if(v.kind==='cartão'){check(v.card,'Escolha o cartão. Cadastre-o antes em Cartões de crédito.');acc.card=v.card}else delete acc.card
    if(opening===undefined){delete acc.opening;delete acc.openingDate}else{acc.opening=opening;acc.openingDate=v.openingDate||today()}
    const data=structuredClone(db)
@@ -1144,6 +1179,7 @@ document.onclick=async e=>{
  case 'reopen':return reopenMonth()
  case 'register':return chooser()
  case 'receipt':return await viewReceipt(k)
+ case 'cardedit':return newCard(null,k)
  case 'card':{
    const f=dlg.open?dlg.querySelector('form'):null,bill=f?.querySelector('[name=billCard]')
    if(!f||!bill)return newCard()
