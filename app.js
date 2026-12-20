@@ -1,15 +1,15 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220p'
-import * as drive from './driveSync.js?v=20261220p'
-import * as receipts from './receipts.js?v=20261220p'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220p'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220p'
-import * as ofx from './ofx.js?v=20261220p'
-import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220p'
-import {decode} from './codes.js?v=20261220p'
-import {lendModes,lendParcels,lendStatus,checkLend,whats,foldName,nextCode,codeTxt,findPerson,linkPeople} from './lends.js?v=20261220p'
-import * as scanner from './scanner.js?v=20261220p'
-import {buildPdf,download as downloadPdf} from './report.js?v=20261220p'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220p'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220q'
+import * as drive from './driveSync.js?v=20261220q'
+import * as receipts from './receipts.js?v=20261220q'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220q'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220q'
+import * as ofx from './ofx.js?v=20261220q'
+import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220q'
+import {decode} from './codes.js?v=20261220q'
+import {lendModes,lendParcels,lendStatus,checkLend,whats,foldName,nextCode,codeTxt,findPerson,linkPeople} from './lends.js?v=20261220q'
+import * as scanner from './scanner.js?v=20261220q'
+import {buildPdf,download as downloadPdf} from './report.js?v=20261220q'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220q'
 const dlg=document.querySelector("dialog"),$=s=>(dlg.open&&dlg.querySelector(s))||document.querySelector(s),main=document.querySelector("main")
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -319,7 +319,7 @@ function modal(title,html,onSave,preview,submit='Salvar'){
  let f=$('form')
  const read=()=>Object.fromEntries([...f.elements].filter(el=>el.name&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,upperField(el)?el.value.toLocaleUpperCase('pt-BR'):el.value]))
  moneyMask(f)
- wireBankPicker(f)
+ wireCombos(f)
  const folds=foldFields(f)
  f.oninput=()=>{try{$('output').textContent='';$('#preview').innerHTML=preview?.(read())||''}catch(e){$('#preview').innerHTML='';fail(e)}finally{folds()}}
  f.onsubmit=async e=>{
@@ -381,33 +381,58 @@ function newCard(after,id){
 const brands=['Visa','Mastercard','Elo','American Express','Hipercard','Diners Club','Discover','JCB','Cabal','Banescard','Sorocred','Outra']
 const banks=['Nubank','Itaú','Bradesco','Banco do Brasil','Caixa Econômica Federal','Santander','Inter','C6 Bank','BTG Pactual','XP','Sicoob','Sicredi','Banrisul','BRB','Banestes','Banco do Nordeste','Safra','Banco Pan','Original','Neon','Next','PagBank','Mercado Pago','PicPay','Will Bank','Agibank','Daycoval','Cora','Stone','InfinitePay','Outro']
 // Bancos com o número (código COMPE). Os emissores sem código ficam com '—'.
-const bankList=[['001','Banco do Brasil'],['003','Banco da Amazônia'],['004','Banco do Nordeste'],['021','Banestes'],['025','Banco Alfa'],['033','Santander'],['037','Banpará'],['041','Banrisul'],['047','Banese'],['069','Crefisa'],['070','BRB (Banco de Brasília)'],['077','Inter'],['085','Ailos'],['104','Caixa Econômica Federal'],['121','Agibank'],['136','Unicred'],['197','Stone'],['208','BTG Pactual'],['212','Banco Original'],['218','BS2'],['237','Bradesco'],['237','Next (Bradesco)'],['254','Paraná Banco'],['260','Nubank (Nu Pagamentos)'],['280','Willbank'],['290','PagBank (PagSeguro)'],['318','BMG'],['323','Mercado Pago'],['335','Digio'],['336','C6 Bank'],['340','Superdigital'],['341','Itaú Unibanco'],['348','XP'],['368','Banco Carrefour (CSF)'],['380','PicPay'],['389','Mercantil do Brasil'],['403','Cora'],['422','Safra'],['536','Neon Pagamentos'],['623','Banco Pan'],['633','Rendimento'],['654','Digimais'],['655','Banco BV (Votorantim)'],['707','Daycoval'],['735','Banco Neon'],['739','Cetelem'],['745','Citibank'],['746','Modal'],['748','Sicredi'],['756','Sicoob'],['—','Porto Bank (Porto Seguro)'],['—','Realize (Renner)'],['—','Midway (Riachuelo)']]
+const bankList=[['001','Banco do Brasil'],['003','Banco da Amazônia'],['004','Banco do Nordeste'],['021','Banestes'],['025','Banco Alfa'],['033','Santander'],['037','Banpará'],['041','Banrisul'],['047','Banese'],['069','Crefisa'],['070','BRB (Banco de Brasília)'],['077','Inter'],['085','Ailos'],['104','Caixa Econômica Federal'],['121','Agibank'],['136','Unicred'],['197','Stone'],['208','BTG Pactual'],['212','Banco Original'],['218','BS2'],['237','Bradesco'],['237','Next (Bradesco)'],['254','Paraná Banco'],['260','Nubank (Nu Pagamentos)'],['280','Willbank'],['290','PagBank (PagSeguro)'],['318','BMG'],['323','Mercado Pago'],['335','Digio'],['336','C6 Bank'],['340','Superdigital'],['341','Itaú Unibanco'],['348','XP'],['368','Banco Carrefour (CSF)'],['380','PicPay'],['381','Banco Mercedes-Benz'],['393','Banco Volkswagen'],['394','Bradesco Financiamentos'],['389','Mercantil do Brasil'],['403','Cora'],['422','Safra'],['536','Neon Pagamentos'],['623','Banco Pan'],['633','Rendimento'],['654','Digimais'],['655','Banco BV (Votorantim)'],['707','Daycoval'],['735','Banco Neon'],['739','Cetelem'],['745','Citibank'],['746','Modal'],['748','Sicredi'],['756','Sicoob'],['—','Porto Bank (Porto Seguro)'],['—','Realize (Renner)'],['—','Midway (Riachuelo)']]
 const bankLabel=([c,n])=>c==='—'?n:`${c} · ${n}`
-// Seletor de banco: campo de busca em cima + lista suspensa com número e nome.
-function bankPicker(current,label='Banco emissor'){
- const cur=String(current||'').toLocaleUpperCase('pt-BR'),hit=bankList.find(b=>b[1].toLocaleUpperCase('pt-BR')===cur)
- const other=cur&&!hit
- return `${field('bankq','Buscar banco (digite nome ou número)','','search','autocomplete="off" data-bankq')}
- <label>${label}<select name="bank" required data-bank>${'<option value="">Escolha o banco</option>'+bankList.map(b=>`<option value="${esc(b[1])}" data-code="${b[0]}" ${hit===b?'selected':''}>${esc(bankLabel(b))}</option>`).join('')}<option value="__outro" ${other?'selected':''}>Outro (digitar o nome)</option></select></label>
- ${field('bankOther','Nome do banco',other?current:'','text','data-bankother')}`
+// Campo único com lista suspensa: digita, a lista aparece embaixo, escolhe e o nome fica no campo.
+function bankPicker(current,label='Banco emissor',req=true){
+ return field('bank',label,current||'','text',`autocomplete="off" data-combo="banks" ${req?'required':''} placeholder="Digite o nome ou o número do banco"`)
 }
-function wireBankPicker(f){
- const q=f.querySelector('[data-bankq]'),sel=f.querySelector('[data-bank]'),oth=f.querySelector('[data-bankother]')
- if(!sel)return
- const all=[...sel.options]
- const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
- const showOther=()=>{const on=sel.value==='__outro';oth.closest('label').hidden=!on;oth.required=on}
- q?.addEventListener('input',()=>{
-   const t=norm(q.value.trim())
-   sel.replaceChildren(...all.filter(o=>!o.value||o.value==='__outro'||!t||norm(o.text).includes(t)))
-   const first=[...sel.options].find(o=>o.value&&o.value!=='__outro')
-   if(t&&first){sel.value=first.value}
-   showOther();f.dispatchEvent(new Event('input'))
- })
- sel.addEventListener('change',showOther);showOther()
+const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+function comboItems(kind){
+ const bankItems=bankList.map(b=>({value:b[1],label:bankLabel(b)}))
+ const usedItems=k=>used(k).map(x=>({value:x,label:x}))
+ if(kind==='banks')return bankItems
+ if(kind==='names')return usedItems('name')
+ if(kind==='party'){
+   const prof=dlg.dataset.profile
+   const banky=['fin','consorcio','fatura'].includes(prof)
+   const seen=new Set(),out=[]
+   for(const it of [...usedItems('party'),...(banky?bankItems:[])]){const k=norm(it.value);if(!seen.has(k)){seen.add(k);out.push(it)}}
+   return out
+ }
+ return []
 }
-const bankValue=v=>v.bank==='__outro'?(v.bankOther||'').trim():v.bank||''
-const bankCode=name=>bankList.find(b=>b[1]===name)?.[0]
+function wireCombos(f){
+ for(const el of f.querySelectorAll('[data-combo]')){
+   if(el.dataset.comboOn)continue
+   el.dataset.comboOn=1;el.removeAttribute('list');el.setAttribute('autocomplete','off')
+   const lb=el.closest('label');lb.classList.add('combo')
+   const box=document.createElement('div');box.className='combo-list';box.hidden=true;box.setAttribute('role','listbox');el.after(box)
+   let items=[],idx=-1
+   const close=()=>{box.hidden=true;idx=-1}
+   const pick=it=>{el.value=it.value.toLocaleUpperCase('pt-BR');close();el.dispatchEvent(new Event('input',{bubbles:true}));el.dataset.picked=1;f.dispatchEvent(new Event('input'))}
+   const render=()=>{
+     const t=norm(el.value.trim()),all=comboItems(el.dataset.combo)
+     items=all.filter(it=>!t||norm(it.label).includes(t)).slice(0,30)
+     if(!items.length||(items.length===1&&norm(items[0].value)===t)){close();return}
+     box.innerHTML=items.map((it,i)=>`<button type="button" tabindex="-1" class="combo-opt${i===idx?' on':''}" data-i="${i}">${esc(it.label)}</button>`).join('')
+     box.hidden=false
+   }
+   el.addEventListener('input',e=>{if(e.isTrusted!==false&&!el.dataset.picking){delete el.dataset.picked;idx=-1;render()}})
+   el.addEventListener('focus',()=>setTimeout(render,0))
+   el.addEventListener('blur',()=>setTimeout(close,120))
+   el.addEventListener('keydown',e=>{
+     if(box.hidden)return
+     if(e.key==='ArrowDown'){idx=Math.min(items.length-1,idx+1);render();e.preventDefault()}
+     else if(e.key==='ArrowUp'){idx=Math.max(0,idx-1);render();e.preventDefault()}
+     else if(e.key==='Enter'&&idx>=0){pick(items[idx]);e.preventDefault()}
+     else if(e.key==='Escape'){close();e.preventDefault()}
+   })
+   box.addEventListener('pointerdown',e=>{const b=e.target.closest('.combo-opt');if(!b)return;e.preventDefault();el.dataset.picking=1;pick(items[+b.dataset.i]);delete el.dataset.picking})
+ }
+}
+const bankValue=v=>(v.bank||'').trim()
+const bankCode=name=>bankList.find(b=>norm(b[1])===norm(name))?.[0]
 const monthDays=Array.from({length:31},(_,i)=>[String(i+1),'Dia '+(i+1)])
 const listOf=(id,items)=>`<datalist id="${id}">${[...new Set(items.filter(Boolean))].slice(0,300).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`
 const used=k=>[...new Set(db.entries.filter(e=>!e.deleted&&e[k]).sort((a,b)=>(b.updated||'').localeCompare(a.updated||'')).map(e=>e[k]))]
@@ -502,7 +527,7 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  modal(t0?'Editar lançamento':prefill?.title||(prefill?'Conferir lançamento lido':incoming?'Nova entrada':'Novo lançamento'),`${prefill?.note?`<p class="note">${prefill.note}</p>`:''}<section class="grid">
  ${incoming?select('category','Categoria',incomes,initialCat):`<input type="hidden" name="category" value="${esc(initialCat)}">${select('area','Grupo',areaLabels,start0[0])}`}
  <label>${incoming?'Tipo de entrada':'Tipo'}<select name="sub" data-area="${esc(incoming?initialCat:start0[0])}">${subHtml(incoming?initialCat:start0[0],incoming?(d?.sub||sub):start0[1])}</select></label>
- ${required('name','Descrição').replace('value=""',`value="${esc(d?.name||sub||'')}" list="dl-names" autocomplete="off"`)}${field('party',incoming?'Pagador':'Credor / estabelecimento',d?.party||'','text','list="dl-party" autocomplete="off"')}${listOf('dl-names',used('name'))}${listOf('dl-party',used('party'))}
+ ${required('name','Descrição').replace('value=""',`value="${esc(d?.name||sub||'')}" data-combo="names" autocomplete="off"`)}${field('party',incoming?'Pagador':'Credor / estabelecimento',d?.party||'','text','data-combo="party" autocomplete="off"')}
  ${incoming?'':select('per','O valor informado é',perOptions,d?.per||(t0?'total':defaultPer(initialCat)))}
  ${amount('value',incoming?'Valor R$':'Valor R$',d?cents(d.value):'')}
  ${t0?'':select('repeat','Repetir todo mês?',[['','Não, só este lançamento'],['fixa','Sim, conta fixa (mesmo valor todo mês)'],['variavel','Sim, conta variável (valor muda todo mês)']],repeatDefault(d?.sub||sub))}
@@ -997,7 +1022,7 @@ function accountForm(id){
  const cents=x=>x===undefined||x===null||x===''?'':(x<0?'-':'')+(Math.abs(x)/100).toFixed(2).replace('.',',')
  modal(a?'Editar conta':'Nova conta',`<section class="grid">${required('name','Nome (ex.: Nubank, Itaú corrente)').replace('value=""',`value="${esc(a?.name||'')}"`)}
  ${select('kind','Tipo',[['corrente','Conta corrente'],['poupança','Poupança / investimento'],['cartão','Cartão de crédito'],['dinheiro','Dinheiro (carteira)']],a?.kind||'corrente')}
- ${bankPicker(a?.bank,'Banco').replace(' required data-bank',' data-bank')}${field('number','Número da conta (para reconhecer o OFX)',a?.number||'')}
+ ${bankPicker(a?.bank,'Banco',false)}${field('number','Número da conta (para reconhecer o OFX)',a?.number||'')}
  ${select('card','Cartão cadastrado',[['','Escolha'],...db.cards.map(c=>[c.id,c.name])],a?.card||'')}
  ${field('opening','Saldo inicial R$ (vazio = pegar do 1º OFX)',cents(a?.opening),'text','inputmode="decimal"')}${field('openingDate','Data do saldo inicial',a?.openingDate||'','date')}</section>`,v=>{
    const opening=v.opening.trim()?(v.opening.trim().startsWith('-')?-number(v.opening.trim().slice(1)):number(v.opening)):undefined

@@ -240,3 +240,11 @@ nav .subnav button.sub svg{width:17px;height:17px}
 .submodules{display:flex;flex-wrap:wrap;gap:8px;padding:0 8px 8px}
 .submodules button.chip-mod{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg,transparent);font-size:13.5px;font-weight:600;min-height:40px;color:inherit}
 .submodules button.chip-mod svg{width:16px;height:16px;opacity:.8}
+
+/* Campo com lista suspensa (digitar e escolher) */
+label.combo{position:relative}
+.combo-list{position:absolute;left:8px;right:8px;top:calc(100% - 4px);z-index:30;max-height:240px;overflow:auto;background:var(--card,#fff);border:1px solid #30b89a;border-radius:12px;box-shadow:0 10px 28px #0003;padding:4px}
+.combo-list[hidden]{display:none!important}
+.combo-opt{display:block;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:10px 12px;font:inherit;font-size:14px;color:inherit;min-height:40px;cursor:pointer}
+.combo-opt:hover,.combo-opt.on{background:#16ab8920}
+label.fold:not(.open) .combo-list{display:none!important}

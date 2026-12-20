@@ -1,6 +1,6 @@
 // "Emprestei": dinheiro emprestado a terceiros.
 // Fica fora do saldo projetado e do ponto de equilíbrio: é crédito a receber, com risco de inadimplência.
-import {shift,today,check} from './financeEngine.js?v=20261220p'
+import {shift,today,check} from './financeEngine.js?v=20261220q'
 
 export const lendModes=[['sem','Sem juros'],['simples','Juros simples ao mês'],['composto','Juros compostos ao mês (parcela fixa)']]
 
