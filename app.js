@@ -115,7 +115,8 @@ function cards(){
 }
 function dataPage(){
  return `<article><h2>Google Drive</h2><p>Sincronização manual · ${drive.connected()?'Conectado':'Desconectado'}. Cada transferência substitui a base inteira. Exporte antes de trocar de dispositivo.</p>
- ${field('client','ID do cliente OAuth Web',localStorage.client||'')}
+ <p>Em outro dispositivo, use a mesma conta e escolha “Usar base do Drive” antes de editar. Ao terminar, escolha “Enviar base local”.</p>
+ ${location.origin==='https://rogfacastro2017-pixel.github.io'?'':field('client','ID do cliente OAuth Web',localStorage.client||'')}
  <header>${drive.connected()?btn('sync','Consultar Drive')+btn('disconnect','Desconectar'):btn('connect',googleReady?'Conectar ao Google':'Preparar conexão','primary')}</header>
  ${remote!==undefined?`<p>${remote?'Drive · revisão '+remote.db.revision+' · '+remote.db.entries.length+' lançamentos':'Arquivo não encontrado nesta conta.'}</p>${btn('push','Enviar base local','primary')} ${remote?btn('pull','Usar base do Drive'):''}`:''}</article>
  <article><h2>Armazenamento local</h2><p>Revisão ${db.revision} · ${db.entries.length} lançamentos · ${db.payments.length} baixas</p>${btn('export','Exportar JSON')} ${btn('import','Importar JSON')}<input hidden type="file" accept=".json" id="file"></article>
@@ -236,17 +237,18 @@ document.onclick=async e=>{
  case 'import':return $('#file').click()
  case 'disconnect':drive.disconnect();remote=undefined;break
  case 'connect':
- localStorage.client=$('[name=client]').value.trim()
+ if($('[name=client]'))localStorage.client=$('[name=client]').value.trim()
  busy=true
  if(!googleReady){await drive.loadGoogle();googleReady=true;break}
- remote=undefined;await drive.connect(localStorage.client)
+ remote=undefined;await drive.connect(location.origin==='https://rogfacastro2017-pixel.github.io'
+   ?'140076238569-6kl2jk7d30jnmugl5tmt6dh3aiivb8vh.apps.googleusercontent.com':localStorage.client)
  case 'sync':
  busy=true;remote=undefined;remote=await drive.readDrive();break
  case 'pull':{
  busy=true
  const latest=await drive.readDrive()
  check(latest?.id===remote.id&&latest.version===remote.version,'O arquivo mudou. Consulte o Drive novamente.')
- return restore(latest.db,'Restauração do Drive')
+ return restore(latest.db,null)
  }
  case 'push':
  check(snapshot===localStorage.getItem(key),'Recarregue a página.')
