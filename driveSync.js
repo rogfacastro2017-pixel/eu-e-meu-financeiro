@@ -121,3 +121,26 @@ export async function push(db,previous){
  check(JSON.stringify(saved?.db)===json,'Não foi possível confirmar a gravação. Confira o Drive.')
  return saved
 }
+
+// Comprovantes: um arquivo por baixa no Drive, fora do JSON e do GitHub.
+const receiptName=id=>'eemf-comprovante-'+id
+async function findReceipt(id){
+ const q=encodeURIComponent("trashed=false and name='"+receiptName(id)+"'")
+ const {files}=await api('drive/v3/files?q='+q+'&fields=files(id,mimeType)')
+ return files[0]||null
+}
+export async function uploadReceipt(id,blob,type,original){
+ if(await findReceipt(id))return
+ const b=crypto.randomUUID()
+ const meta=JSON.stringify({name:receiptName(id),mimeType:type,description:'Comprovante · '+original})
+ const body=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+meta+'\r\n--'+b+'\r\nContent-Type: '+type+'\r\n\r\n',blob,'\r\n--'+b+'--'])
+ await api('upload/drive/v3/files?uploadType=multipart','POST',body,'multipart/related; boundary='+b)
+}
+export async function downloadReceipt(id){
+ const file=await findReceipt(id)
+ if(!file)return null
+ const r=await fetch(root+'drive/v3/files/'+file.id+'?alt=media',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(60000)})
+ if(r.status===401)disconnect()
+ check(r.ok,'Google Drive HTTP '+r.status+' ao abrir o comprovante.')
+ return r.blob()
+}

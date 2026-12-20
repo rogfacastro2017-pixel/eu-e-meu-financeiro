@@ -1,21 +1,28 @@
-import {check,rows} from './financeEngine.js'
+import {check,rows,extra} from './financeEngine.js'
 
 export const hasRecords=d=>Boolean(d.entries.length||d.cards.length||d.audit.length)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 
 // Preserve the Drive audit prefix required by push(). Never infer a deletion
-// from an older copy. Only the consortium flag is mutable in this schema.
+// from an older copy. Edited records carry `updated` (last write wins);
+// deletions are flags (deleted/voided), never removals.
 export function merge(local,cloud){
  rows(local);rows(cloud)
  const out=structuredClone(cloud)
  const localLog=new Set(local.audit.map(e=>e.id))
  const cloudLog=new Set(cloud.audit.map(e=>e.id))
  const changes=(a,known,id)=>a.audit.filter(e=>!known.has(e.id)&&e.target===id&&e.action==='Contemplação alterada').length
- for(const key of ['audit','cards','entries','payments']){
+ for(const key of ['audit','cards','accounts','entries','payments','transactions','statements','closings',...extra.filter(k=>!['accounts','transactions','statements','closings'].includes(k))]){
    const byId=new Map(out[key].map(x=>[x.id,x]))
    for(const item of local[key]){
      const old=byId.get(item.id)
      if(!old){out[key].push(structuredClone(item));continue}
+     if(same(item,old))continue
+     if((item.updated||'')!==(old.updated||'')){
+       // Registros editados: vale a alteração mais recente (updated em ISO UTC).
+       if((item.updated||'')>(old.updated||'')){for(const k of Object.keys(old))delete old[k];Object.assign(old,structuredClone(item))}
+       continue
+     }
      if(key==='entries'&&item.category==='Consórcios'){
        const left=changes(local,cloudLog,item.id)%2
        const right=changes(cloud,localLog,item.id)%2

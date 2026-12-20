@@ -36,6 +36,9 @@ export function schedule(t,cards=[]){
  check(label(t.name)&&t.name.trim()&&label(t.party)&&valid(t.issued)&&valid(t.due)&&t.due>=t.issued,'Confira descrição, emissão e vencimento.')
  check(int(t.value,1e11,1)&&int(t.count,360,1)&&t.count<=t.value,'Informe valor positivo e 1 a 360 parcelas de pelo menos um centavo.')
  check([...categories,...incomes].includes(t.category)&&modes.includes(t.mode))
+ check(t.sub===undefined||label(t.sub),'Confira o tipo de gasto.')
+ check(t.deleted===undefined||typeof t.deleted==='boolean')
+ check(t.code===undefined||typeof t.code==='string'&&t.code.length<=512,'Código inválido.')
  check(t.category==='Cartão de Crédito'?card&&invoice(t.issued,card)===t.due:t.card==='','Confira o cartão e a primeira fatura.')
  check(int(t.rate,t.mode===modes[4]?1e11:1e6)&&int(t.fine,1e6)&&int(t.daily,1e6),'Taxas de 0 a 100% ou juros fixos até R$ 1 bilhão.')
  check(t.mode!==modes[0]||!t.rate)
@@ -90,7 +93,8 @@ export function settle(row,payments,at=today()){
  let left=base+fees
  return {...row,base,left,paid,fine,mora,overdue:left>0&&at>row.due,status:!left?(row.income?'Recebida':'Paga'):paid?'Parcial':at>row.due?'Vencida':'Aberta'}
 }
-export const empty=()=>({version:1,id:uid(),revision:0,cards:[],entries:[],payments:[],audit:[]})
+export const extra=['accounts','transactions','statements','closings']
+export const empty=()=>({version:1,id:uid(),revision:0,cards:[],entries:[],payments:[],audit:[],accounts:[],transactions:[],statements:[],closings:[]})
 export const sum=(a,key)=>a.reduce((s,x)=>s+(typeof key==='function'?key(x):x[key]),0)
 export function rows(db,at=today()){
  const ids=new Set(),by=new Map()
@@ -101,13 +105,25 @@ export function rows(db,at=today()){
  for(let c of db.cards){
    unique(c);check(label(c.name)&&c.name.trim()&&label(c.brand)&&c.brand.trim()&&int(c.limit,1e11,1)&&int(c.close,31,1)&&int(c.day,31,1),'Confira o cadastro do cartão.')
  }
+ for(const k of extra){if(db[k]===undefined)db[k]=[];check(Array.isArray(db[k]),'Base inválida')}
+ const accounts=new Set()
+ for(let a of db.accounts){unique(a);accounts.add(a.id);check(label(a.name)&&a.name.trim()&&['corrente','poupança','cartão','dinheiro'].includes(a.kind)&&(a.kind!=='cartão'||db.cards.some(c=>c.id===a.card))&&Number.isSafeInteger(a.opening??0)&&(a.openingDate===undefined||a.openingDate===''||valid(a.openingDate)),'Confira a conta bancária.')}
+ const txs=new Set()
+ for(let x of db.transactions){unique(x);txs.add(x.id);check(accounts.has(x.account)&&valid(x.date)&&Number.isSafeInteger(x.amount)&&x.amount&&label(x.memo)&&typeof x.kind==='string','Movimento de extrato inválido.')}
+ for(let x of db.statements){unique(x);check(accounts.has(x.account)&&valid(x.date)&&Number.isSafeInteger(x.balance),'Saldo de extrato inválido.')}
+ for(let x of db.closings){unique(x);check(/^\d{4}-\d{2}$/.test(x.month)&&Array.isArray(x.balances),'Fechamento inválido.')}
  let list=db.entries.flatMap(t=>{unique(t);return schedule(t,db.cards)})
  for(let x of list)by.set(x.id,[])
  for(let p of db.payments){
-   unique(p);let a=by.get(p.row)
+   unique(p)
+   check(!p.account||accounts.has(p.account),'Conta da baixa não encontrada.')
+   check(!p.tx||txs.has(p.tx),'Movimento da baixa não encontrado.')
+   if(p.voided)continue
+   let a=by.get(p.row)
+   if(p.receipt!==undefined){let r=p.receipt;check(r&&/^[a-f0-9-]{36}$/.test(r.id)&&label(r.name)&&r.name&&label(r.type)&&int(r.size,10485760,1),'Comprovante inválido.')}
    check(a&&(!a.length||a.at(-1).date<=p.date),'Baixa sem parcela ou fora de ordem.');a.push(p)
  }
- let result=list.map(x=>settle(x,by.get(x.id),at)).sort((a,b)=>a.due.localeCompare(b.due))
+ let result=list.map(x=>({...settle(x,by.get(x.id),at),deleted:!!x.t.deleted})).sort((a,b)=>a.due.localeCompare(b.due))
  check(Number.isSafeInteger(sum(result,x=>x.left+x.paid)),'Total excede precisão segura.')
  return result
 }
