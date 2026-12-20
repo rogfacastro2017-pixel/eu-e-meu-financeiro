@@ -1,12 +1,12 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220f'
-import * as drive from './driveSync.js?v=20261220f'
-import * as receipts from './receipts.js?v=20261220f'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220f'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220f'
-import * as ofx from './ofx.js?v=20261220f'
-import {decode} from './codes.js?v=20261220f'
-import * as scanner from './scanner.js?v=20261220f'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize} from './reconcile.js?v=20261220f'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220g'
+import * as drive from './driveSync.js?v=20261220g'
+import * as receipts from './receipts.js?v=20261220g'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220g'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220g'
+import * as ofx from './ofx.js?v=20261220g'
+import {decode} from './codes.js?v=20261220g'
+import * as scanner from './scanner.js?v=20261220g'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize} from './reconcile.js?v=20261220g'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -411,6 +411,15 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  if(rep?.value){const n=+($('[name=months]')?.value||0);return `<p>${rep.value==='fixa'?'Conta fixa':'Conta variável'}: ${n} contas mensais de ${money(b.value)} a partir de ${date(b.due)}${rep.value==='variavel'?'. Os próximos meses entram como estimativa; quando chegar a conta (QR Code, boleto ou extrato), o valor real substitui a estimativa.':''}</p>`}
  return `<p>Total ${money(b.value)} em ${b.count} ${b.count>1?'parcelas':'parcela'} · Parcelas a partir de ${money(Math.min(...a.map(x=>x.amount)))} · Atraso ${money(sum(a,x=>x.fine+x.mora))} · Total hoje <b>${money(sum(a,'left'))}</b></p><details ${b.count<=12?'open':''}><summary>Prévia das parcelas</summary>${a.map(x=>`<p>${x.i} · ${date(x.due)} · ${money(x.left)}<small>Amortização ${money(x.principal)} · Juros ${money(x.interest)} · Saldo principal ${money(x.balance)}</small></p>`).join('')}</details>`
  },t0?'Salvar alterações':'Salvar')
+ // Troca de grupo atualiza a lista de tipos na hora (independe do evento de digitação do navegador).
+ const areaSel=$('[name=area]'),subSel=$('[name=sub]')
+ if(areaSel&&subSel){
+   const sync=()=>{if(subSel.dataset.area!==areaSel.value){subSel.innerHTML=subHtml(areaSel.value,'');subSel.dataset.area=areaSel.value}
+     try{dlg.querySelector('form').oninput?.()}catch{}}
+   areaSel.addEventListener('change',sync);areaSel.addEventListener('input',sync)
+   subSel.addEventListener('focus',()=>{if(subSel.dataset.area!==areaSel.value)sync()})
+   subSel.addEventListener('mousedown',()=>{if(subSel.dataset.area!==areaSel.value)sync()})
+ }
 }
 function removeEntry(id){
  const t=db.entries.find(x=>x.id===id)
