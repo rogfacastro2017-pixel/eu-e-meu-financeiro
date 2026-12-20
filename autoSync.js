@@ -1,4 +1,4 @@
-import {check,rows,extra} from './financeEngine.js?v=20261220e'
+import {check,rows,extra} from './financeEngine.js?v=20261220f'
 
 export const hasRecords=d=>Boolean(d.entries.length||d.cards.length||d.audit.length)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)

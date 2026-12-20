@@ -1,12 +1,12 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220e'
-import * as drive from './driveSync.js?v=20261220e'
-import * as receipts from './receipts.js?v=20261220e'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220e'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220e'
-import * as ofx from './ofx.js?v=20261220e'
-import {decode} from './codes.js?v=20261220e'
-import * as scanner from './scanner.js?v=20261220e'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize} from './reconcile.js?v=20261220e'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220f'
+import * as drive from './driveSync.js?v=20261220f'
+import * as receipts from './receipts.js?v=20261220f'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220f'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220f'
+import * as ofx from './ofx.js?v=20261220f'
+import {decode} from './codes.js?v=20261220f'
+import * as scanner from './scanner.js?v=20261220f'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize} from './reconcile.js?v=20261220f'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -456,7 +456,7 @@ function pay(id){
  ${x.t.code?`<p class="paid-line"><small>${x.t.code.startsWith('000201')?'Pix copia e cola':'Linha digitável'}</small> <code class="code">${esc(x.t.code)}</code> ${btn('copy:'+x.t.id,'Copiar código','soft')}</p>`:''}
  <p>Principal ${money(x.principal)} · Juros ${money(x.interest)} · Multa ${money(x.fine)} · Mora ${money(x.mora)}</p>
  ${p.map(y=>`<p class="paid-line">Baixa ${date(y.date)} · ${money(y.value)}${y.extra?` <small class="red">(juros/multa ${money(y.extra)})</small>`:''}${y.account?' · '+esc(db.accounts.find(a=>a.id===y.account)?.name||''):''}${y.tx?' · <small>conciliada com extrato</small>':''} ${y.receipt?btn('receipt:'+y.receipt.id,icon(1)+'Ver comprovante','soft'):'<small>sem comprovante</small>'} ${btn('void:'+y.id,'Estornar','soft')}</p>`).join('')}
- ${x.left?`<section class="grid">${field('date','Data da baixa',today(),'date',`min="${p.at(-1)?.date||x.t.issued}" max="${today()}" required`)}${amount('value','Valor R$',(x.left/100).toFixed(2).replace('.',','))}
+ ${x.left?`<section class="grid">${field('date','Data da baixa',today(),'date',`min="${p.at(-1)?.date||x.t.issued}" max="${today()}" required`)}${x.t.estimate&&!p.length?'<p class="note gold wide-field">Esta conta está com valor estimado. Digite o valor real da conta: ele substitui a estimativa.</p>':''}${amount('value',x.t.estimate&&!p.length?'Valor real da conta R$':'Valor R$',(x.left/100).toFixed(2).replace('.',','))}
  ${x.income?'':amount('extra','Juros e multa pagos R$ (já incluídos no valor)','0')}
  ${own.length?select('account',x.income?'Recebido em':'Pago com',[['','Não informar'],...own.map(a=>[a.id,a.name])],''):''}
  <label class="file">Comprovante (opcional) · foto ou PDF<input name="receipt" type="file" accept="image/*,application/pdf"></label></section>`:''}`,
@@ -464,8 +464,22 @@ function pay(id){
    assertOpen(db,v.date,'A baixa')
    const payment={id:uid(),row:id,date:v.date,value:number(v.value)}
    if(v.account)payment.account=v.account
-   const dueAt=settle(x,p,v.date).left
+   const real=x.t.estimate&&!p.length&&x.t.count===1
    let extra=v.extra?number(v.extra):0
+   if(real){
+     // Conta variável: o valor pago (sem juros informados) é o valor real; corrige a estimativa antes da baixa.
+     const data=structuredClone(db),e=data.entries.find(t=>t.id===x.t.id)
+     Object.assign(e,{value:payment.value-extra,estimate:false,updated:new Date().toISOString()})
+     const file0=dlg.querySelector('[name=receipt]')?.files?.[0]
+     if(file0)check(file0.size<=receipts.maxSize,'O comprovante deve ter até 10 MB.')
+     let rec=null
+     if(file0){const type=file0.type||(/\.pdf$/i.test(file0.name)?'application/pdf':'');check(receipts.types.includes(type)||type.startsWith('image/'),'Use uma foto ou um PDF como comprovante.');payment.receipt={id:uid(),name:file0.name.slice(-120)||'comprovante',type,size:file0.size};rec={id:payment.receipt.id,blob:file0,type,name:payment.receipt.name,uploaded:false}}
+     if(extra)payment.extra=extra
+     data.payments.push(payment);rows(data)
+     if(rec)await receipts.put(rec)
+     return save(data,'Conta variável paga com valor real',x.t.id)
+   }
+   const dueAt=settle(x,p,v.date).left
    if(!extra&&payment.value>dueAt)extra=payment.value-dueAt
    check(extra<payment.value,'Os juros e a multa devem ser menores que o valor pago.')
    if(extra)payment.extra=extra
@@ -486,7 +500,8 @@ function pay(id){
    const due=settle(x,p,v.date).left
    let msg='Saldo na data · '+money(due)+(x.fine||x.mora?` (inclui multa ${money(x.fine)} e mora ${money(x.mora)})`:'')
    try{const val=number(v.value),ex=v.extra?number(v.extra):0
-     if(!ex&&val>due)msg+=` · A diferença de ${money(val-due)} será registrada como juros/multa.`
+     if(x.t.estimate&&!p.length)msg=`Valor estimado ${money(x.left)} · o valor real de ${money(val-ex)} passa a ser o valor desta conta${ex?` e ${money(ex)} ficam como juros/multa`:''}.`
+     else if(!ex&&val>due)msg+=` · A diferença de ${money(val-due)} será registrada como juros/multa.`
      else if(ex)msg+=` · ${money(ex)} registrados como juros/multa.`}catch{}
    return msg
  }:null,'Confirmar baixa')
