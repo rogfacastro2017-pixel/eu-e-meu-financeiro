@@ -221,3 +221,11 @@ article.lend .parcel.green{background:#16ab8912}
 article.lend .row-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:10px}
 article.lend .row-acts button{flex:0 0 auto}
 label.fold[hidden],dialog [hidden]{display:none!important}
+
+article.person h2 .code{font-size:.8em;font-weight:700;color:#0f8f72;background:#16ab8918;border-radius:8px;padding:2px 8px;margin-right:4px}
+article.person section.loan{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:10px}
+article.person section.loan header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+article.person section.loan>small{display:block;margin:4px 0;line-height:1.5}
+article.person section.loan.late header b{color:#c93b40}
+.lend-search input{width:100%;font-size:16px;padding:11px 14px;border-radius:12px}
+article.person section.loan .row-acts button{padding:8px 10px;min-height:38px}article.person section.loan .row-acts{flex-wrap:nowrap}

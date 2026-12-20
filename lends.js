@@ -1,6 +1,6 @@
 // "Emprestei": dinheiro emprestado a terceiros.
 // Fica fora do saldo projetado e do ponto de equilíbrio: é crédito a receber, com risco de inadimplência.
-import {shift,today,check} from './financeEngine.js?v=20261220l'
+import {shift,today,check} from './financeEngine.js?v=20261220m'
 
 export const lendModes=[['sem','Sem juros'],['simples','Juros simples ao mês'],['composto','Juros compostos ao mês (parcela fixa)']]
 
@@ -46,4 +46,22 @@ export function whats(phone){
  if(!d)return ''
  if(d.length<=11)d='55'+d
  return 'https://wa.me/'+d
+}
+
+// ---------- Cadastro de pessoas/empresas (um cadastro, vários empréstimos) ----------
+export const foldName=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim()
+export const nextCode=people=>Math.max(0,...people.map(p=>p.code||0))+1
+export const codeTxt=p=>'#'+String(p?.code||0).padStart(3,'0')
+export function findPerson(people,name){const k=foldName(name);return people.find(p=>!p.deleted&&foldName(p.name)===k)}
+// Liga empréstimos antigos (sem cadastro) a um cadastro, juntando nomes iguais. Devolve quantos mudou.
+export function linkPeople(data,uid,at=new Date().toISOString()){
+ data.people=data.people||[];let n=0
+ for(const l of data.lends||[]){
+   if(l.person&&data.people.some(p=>p.id===l.person))continue
+   let p=findPerson(data.people,l.name)
+   if(!p){p={id:uid(),code:nextCode(data.people),name:String(l.name||'SEM NOME').trim(),phone:l.phone||'',kind:'pessoa',notes:'',updated:at};data.people.push(p)}
+   else if(!p.phone&&l.phone){p.phone=l.phone;p.updated=at}
+   l.person=p.id;l.updated=at;n++
+ }
+ return n
 }

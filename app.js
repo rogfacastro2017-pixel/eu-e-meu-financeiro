@@ -1,14 +1,15 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220l'
-import * as drive from './driveSync.js?v=20261220l'
-import * as receipts from './receipts.js?v=20261220l'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220l'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220l'
-import * as ofx from './ofx.js?v=20261220l'
-import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220l'
-import {decode} from './codes.js?v=20261220l'
-import {lendModes,lendParcels,lendStatus,checkLend,whats} from './lends.js?v=20261220l'
-import * as scanner from './scanner.js?v=20261220l'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220l'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220m'
+import * as drive from './driveSync.js?v=20261220m'
+import * as receipts from './receipts.js?v=20261220m'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220m'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220m'
+import * as ofx from './ofx.js?v=20261220m'
+import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220m'
+import {decode} from './codes.js?v=20261220m'
+import {lendModes,lendParcels,lendStatus,checkLend,whats,foldName,nextCode,codeTxt,findPerson,linkPeople} from './lends.js?v=20261220m'
+import * as scanner from './scanner.js?v=20261220m'
+import {buildPdf,download as downloadPdf} from './report.js?v=20261220m'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220m'
 const dlg=document.querySelector("dialog"),$=s=>(dlg.open&&dlg.querySelector(s))||document.querySelector(s),main=document.querySelector("main")
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -137,7 +138,7 @@ function equilibriumBox(m=month){
  <span class="equil-bar"><i style="width:${Math.min(100,e.pct)}%"></i></span>
  <small>${msg} Despesas ${money(e.exp)} · Entradas previstas ${money(e.inc)}</small></button>`
 }
-const titles=['Resumo do mês','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive','Início','Fechamento do mês','Juros e multas','Emprestei']
+const titles=['Resumo geral','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive','Início','Fechamento do mês','Juros e multas','Emprestei']
 const paths=[
 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
 'M5 3h14v18l-4-2-3 2-3-2-4 2z M9 8h6M9 12h4',
@@ -255,7 +256,7 @@ function landing(){
  return `<header class="top welcome"><h1>Início</h1>${btn('theme',icon(11)+'<span>Tema</span>')}</header>
  ${equilibriumBox()}
  <button type="button" class="overview" data-a="goto:0">
- <span class="overview-title">${icon(14)}${fmt(month)}<span>Resumo do mês ${icon(17)}</span></span>
+ <span class="overview-title">${icon(14)}${fmt(month)}<span>Resumo geral ${icon(17)}</span></span>
  <span class="balance">Saldo projetado<strong>${money(receive-pay)}</strong></span>
  <span class="totals"><span>Entradas<b>${money(receive)}</b></span><span>Despesas<b>${money(pay)}</b></span></span>
  </button>
@@ -268,6 +269,11 @@ function menu(open){
  toggle.setAttribute('aria-expanded',String(open))
  toggle.innerHTML=icon(open?18:16)+(open?'Fechar':'Menu')
 }
+document.addEventListener('input',e=>{
+ if(!e.target.matches?.('[data-lendq]'))return
+ filter.lendq=e.target.value;const pos=e.target.selectionStart;render()
+ const el=document.querySelector('[data-lendq]');if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch{}}
+})
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&$('#menu-toggle')?.getAttribute('aria-expanded')==='true'){
    menu(false);$('#menu-toggle').focus()
@@ -281,7 +287,7 @@ function render(){
  <nav id="sections" aria-label="Navegação principal">${[9,0,1,2,3,4,5,6,7,12,10,11,8].map(i=>btn('page:'+i,icon(i===9?3:i===10?19:i===11?5:i===12?13:i)+titles[i],page===i?'active':'')).join('')}</nav><small>● &nbsp; Base local · v${db.revision}</small>`
  menu(wasOpen)
  $('nav .active').setAttribute('aria-current','page')
- main.innerHTML=(trail.length?`<p class="backbar">${btn('back','← Voltar para '+esc(titles[trail.at(-1).page]),'soft')}</p>`:'')+(page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8&&page!==12?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===12?btn('lend',icon(9)+'Novo empréstimo','primary'):page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):(page===7?btn('slip',icon(22)+'Importar holerite','soft'):'')+btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
+ main.innerHTML=(trail.length?`<p class="backbar">${btn('back','← Voltar para '+esc(titles[trail.at(-1).page]),'soft')}</p>`:'')+(page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8&&page!==12?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===0?btn('report:0',icon(22)+'Relatório geral','primary'):page!==8&&reportMods[page]?btn('report',icon(22)+'<span>PDF</span>','soft'):''}${page===12?btn('lend',icon(9)+'Novo empréstimo','primary'):page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):(page===7?btn('slip',icon(22)+'Importar holerite','soft'):'')+btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
  (page===0?dashboard():page===6?cards():page===8?dataPage():page===10?closingPage():page===11?feesPage():page===12?lendsPage():ledger()))
  const status=document.createElement('button')
  status.id='drive-state';status.dataset.a='page:8';status.textContent=syncLabel
@@ -303,6 +309,8 @@ function upperAll(data){
  for(const c of data.cards)fix(c,['name','brand'])
  for(const a of data.accounts||[])fix(a,['name','bank'])
  for(const l of data.lends||[])fix(l,['name','notes'])
+ for(const p of data.people||[])fix(p,['name','notes'])
+ n+=linkPeople(data,uid,at)
  return n
 }
 function modal(title,html,onSave,preview,submit='Salvar'){
@@ -1073,7 +1081,7 @@ document.onclick=async e=>{
  try{
  switch(a){
  case 'menu':return menu(button.getAttribute('aria-expanded')!=='true')
- case 'page':menu(false);$('[role=status]').hidden=true;trail=[];page=+k;if(page===startPage)month=now();filter={};window.scrollTo(0,0);break
+ case 'page':menu(false);$('[role=status]').hidden=true;trail=[];page=+k;if(page===startPage||page===0)month=now();filter={};window.scrollTo(0,0);break
  case 'goto':{const [pg,f]=button.dataset.a.slice(5).split(/:(.*)/s);go(+pg,f);break}
  case 'gomonth':go(0,'',k);break
  case 'back':back();break
@@ -1108,7 +1116,9 @@ document.onclick=async e=>{
  case 'register':return chooser()
  case 'receipt':return await viewReceipt(k)
  case 'card':return newCard()
- case 'lend':return lendForm()
+ case 'report':return reportForm(k===undefined?page:+k)
+ case 'lend':return lendForm(null,k)
+ case 'personedit':return personForm(k)
  case 'lendedit':{if(dlg.open)dlg.close();return lendForm(k)}
  case 'lendpay':{if(dlg.open)dlg.close();return lendReceive(k)}
  case 'lenddel':{if(dlg.open)dlg.close();return lendRemove(k)}
@@ -1164,54 +1174,89 @@ window.addEventListener('storage',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
 setInterval(()=>{if(!document.hidden)sync()},15000)
 render()
-try{const copy=structuredClone(db);if(!invalidLocal&&upperAll(copy))save(copy,'Textos convertidos para maiúsculas',copy.id)}catch(e){console.warn(e)}
+try{const copy=structuredClone(db);if(!invalidLocal&&upperAll(copy))save(copy,'Ajuste automático: maiúsculas e cadastros',copy.id)}catch(e){console.warn(e)}
 if(drive.hosted())sync()
 
 // ---------- Emprestei: dinheiro emprestado a terceiros ----------
 // Não entra no saldo projetado nem no ponto de equilíbrio: é crédito a receber, com risco de inadimplência.
 const pctShow=x=>(x/10000).toLocaleString('pt-BR',{maximumFractionDigits:4})+'%'
 const lendMode=l=>l.mode==='sem'||!l.rate?'Sem juros':(l.mode==='simples'?'Juros simples ':'Juros compostos ')+pctShow(l.rate)+' ao mês'
+const personOf=l=>(db.people||[]).find(p=>p.id===l.person)
 function lendsPage(){
- const list=(db.lends||[]).filter(l=>!l.deleted).map(l=>lendStatus(l,db.lendPays||[]))
- list.sort((a,b)=>(a.done-b.done)||(b.lateCount-a.lateCount)||((a.next?.due||'9')<(b.next?.due||'9')?-1:1))
- const open=list.filter(x=>!x.done),done=list.filter(x=>x.done)
- const card=st=>{
-   const l=st.lend,link=whats(l.phone)
+ const people=(db.people||[]).filter(p=>!p.deleted)
+ const all=(db.lends||[]).filter(l=>!l.deleted).map(l=>lendStatus(l,db.lendPays||[]))
+ const groups=people.map(p=>{const ls=all.filter(st=>st.lend.person===p.id);return {p,ls,left:sum(ls,'left'),late:sum(ls,'late'),lateCount:sum(ls,'lateCount'),lent:sum(ls,st=>st.lend.value),received:sum(ls,'received'),next:ls.map(st=>st.next?.due).filter(Boolean).sort()[0]}})
+ groups.sort((a,b)=>(!a.left-!b.left)||(b.lateCount-a.lateCount)||((a.next||'9')<(b.next||'9')?-1:1)||a.p.name.localeCompare(b.p.name))
+ const q=(filter.lendq||'').trim(),fq=foldName(q)
+ const shown=groups.filter(g=>!fq||foldName(g.p.name).includes(fq)||codeTxt(g.p).includes(q)||(g.p.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')||'§'))
+ const loan=st=>{
+   const l=st.lend
    const pays=(db.lendPays||[]).filter(p=>p.lend===l.id&&!p.voided).sort((a,b)=>a.date.localeCompare(b.date))
-   return `<article class="lend ${st.lateCount?'late':st.done?'done':''}">
-   <header><h2>${esc(l.name)}</h2><span class="chip ${st.lateCount?'red':st.done?'green':'gold'}">${st.status}</span></header>
-   <p class="lend-phone">${l.phone?`${icon(23)} <a href="tel:${esc(l.phone.replace(/[^\d+]/g,''))}">${esc(l.phone)}</a>${link?` · <a href="${link}" target="_blank" rel="noopener">WhatsApp</a>`:''}`:`<span class="muted">Sem telefone</span> · ${btn('lendedit:'+l.id,'Adicionar telefone','link')}`}</p>
-   <div class="facts"><span>Emprestado<b>${money(l.value)}</b><small>${date(l.date)}</small></span><span>${esc(lendMode(l))}<b>${money(st.total)}</b><small>${l.count}× · juros ${money(st.interest)}</small></span><span>Falta receber<b class="${st.lateCount?'red':''}">${money(st.left)}</b><small>${st.next?'próxima '+date(st.next.due):'quitado'}</small></span></div>
-   <details ${st.lateCount||l.count<=6&&!st.done?'open':''}><summary>Parcelas (${st.parcels.filter(p=>!p.left).length}/${l.count} recebidas)</summary>
+   return `<section class="loan ${st.lateCount?'late':st.done?'done':''}">
+   <header><b>Empréstimo de ${date(l.date)} · ${money(l.value)}</b><span class="chip ${st.lateCount?'red':st.done?'green':'gold'}">${st.status}</span></header>
+   <small>${esc(lendMode(l))} · ${l.count}× · total ${money(st.total)}${st.interest?` (juros ${money(st.interest)})`:''} · falta <b class="${st.lateCount?'red':''}">${money(st.left)}</b>${st.next?' · próxima '+date(st.next.due):''}</small>
+   <details ${st.lateCount||(!st.done&&l.count<=4)?'open':''}><summary>Parcelas (${st.parcels.filter(p=>!p.left).length}/${l.count} recebidas)</summary>
    ${st.parcels.map(p=>`<p class="parcel ${p.late?'red':!p.left?'green':''}">${p.i}/${l.count} · ${date(p.due)} · ${money(p.value)} <small>${p.status}${p.paid&&p.left?' · falta '+money(p.left):''}</small></p>`).join('')}
    ${pays.length?`<p class="muted">Recebimentos: ${pays.map(p=>`${date(p.date)} ${money(p.value)}${p.tx?' (extrato)':` ${btn('lendvoid:'+p.id,'estornar','link')}`}`).join(' · ')}</p>`:''}</details>
    ${l.notes?`<p class="muted">${esc(l.notes)}</p>`:''}
-   <div class="row-acts">${st.done?'':btn('lendpay:'+l.id,'Registrar recebimento','primary')}${btn('lendedit:'+l.id,icon(20)+'<span>Editar</span>','soft edit')}${btn('lenddel:'+l.id,icon(18)+'<span>Excluir</span>','soft')}</div></article>`
+   <div class="row-acts">${st.done?'':btn('lendpay:'+l.id,'Registrar recebimento','primary')}${btn('lendedit:'+l.id,icon(20)+'<span>Editar</span>','soft edit')}${btn('lenddel:'+l.id,icon(18)+'<span>Excluir</span>','soft')}</div></section>`
  }
+ const card=g=>{
+   const p=g.p,link=whats(p.phone),open=g.ls.filter(st=>!st.done),done=g.ls.filter(st=>st.done)
+   return `<article class="lend person ${g.lateCount?'late':!g.left?'done':''}">
+   <header><h2><span class="code">${codeTxt(p)}</span> ${esc(p.name)}</h2><span class="chip ${g.lateCount?'red':!g.left?'green':'gold'}">${g.lateCount?'Em atraso':!g.left?(g.ls.length?'Sem saldo':'Sem empréstimos'):'Com saldo'}</span></header>
+   <p class="lend-phone">${p.kind==='empresa'?'Empresa · ':''}${p.phone?`${icon(23)} <a href="tel:${esc(p.phone.replace(/[^\d+]/g,''))}">${esc(p.phone)}</a>${link?` · <a href="${link}" target="_blank" rel="noopener">WhatsApp</a>`:''}`:`<span class="muted">Sem telefone</span>`} · ${btn('personedit:'+p.id,'Editar cadastro','link')}</p>
+   <div class="facts"><span>Empréstimos<b>${g.ls.length}</b><small>${open.length} em aberto</small></span><span>Total emprestado<b>${money(g.lent)}</b><small>recebido ${money(g.received)}</small></span><span>Falta receber<b class="${g.lateCount?'red':''}">${money(g.left)}</b><small>${g.late?'em atraso '+money(g.late):g.next?'próxima '+date(g.next):'—'}</small></span></div>
+   ${open.map(loan).join('')}
+   ${done.length?`<details class="done-list"><summary>Quitados (${done.length})</summary>${done.map(loan).join('')}</details>`:''}
+   <div class="row-acts">${btn('lend:'+p.id,icon(9)+'<span>Novo empréstimo para '+esc(p.name.split(' ')[0])+'</span>','soft')}</div></article>`
+ }
+ const withBal=groups.filter(g=>g.left)
  return `<section class="metrics">
- ${metric('Crédito a receber de terceiros',money(sum(open,'left')),13,'gold')}
- ${metric('Em atraso',money(sum(open,'late')),10,'red')}
- ${metric('Já recebido de volta',money(sum(list,'received')),7,'green')}
- ${metric('Pessoas com saldo',String(open.length),16)}</section>
+ ${metric('Crédito a receber de terceiros',money(sum(groups,'left')),13,'gold')}
+ ${metric('Em atraso',money(sum(groups,'late')),10,'red')}
+ ${metric('Já recebido de volta',money(sum(groups,'received')),7,'green')}
+ ${metric('Cadastros com saldo',withBal.length+' de '+groups.length,16)}</section>
  <p class="note">Estes valores <b>não entram no saldo projetado nem no ponto de equilíbrio</b> e não servem de garantia para pagar suas despesas: são crédito a receber de terceiros, com risco de não pagamento.</p>
- ${open.length?open.map(card).join(''):emptyMsg('Nenhum empréstimo em aberto. Toque em Novo empréstimo para lançar.')}
- ${done.length?`<details class="done-list"><summary>Quitados (${done.length})</summary>${done.map(card).join('')}</details>`:''}`
+ ${groups.length>3?`<p class="lend-search"><input name="lendq" type="search" placeholder="Buscar por nome, telefone ou #ID" value="${esc(q)}" data-lendq></p>`:''}
+ ${shown.length?shown.map(card).join(''):emptyMsg(groups.length?'Nenhum cadastro encontrado.':'Nenhum cadastro ainda. Toque em Novo empréstimo: o cadastro da pessoa ou empresa é criado junto, com um número de ID.')}`
 }
-function lendForm(id){
+function personForm(id){
+ const p0=(db.people||[]).find(p=>p.id===id)
+ modal('Cadastro '+codeTxt(p0)+' · '+esc(p0.name),`<section class="grid">
+ ${required('name','Nome da pessoa ou empresa').replace('value=""',`value="${esc(p0.name)}"`)}
+ ${field('phone','Telefone / WhatsApp',p0.phone||'','tel','inputmode="tel"')}
+ ${select('kind','Tipo de cadastro',[['pessoa','Pessoa'],['empresa','Empresa']],p0.kind||'pessoa')}
+ ${field('notes','Observação (opcional)',p0.notes||'')}</section>`,v=>{
+   const name=v.name.trim();check(name,'Informe o nome.')
+   const dup=findPerson(db.people,name);check(!dup||dup.id===id,`Já existe o cadastro ${codeTxt(dup)} com esse nome.`)
+   const data=structuredClone(db),at=new Date().toISOString()
+   Object.assign(data.people.find(p=>p.id===id),{name,phone:(v.phone||'').trim(),kind:v.kind,notes:(v.notes||'').trim(),updated:at})
+   for(const l of data.lends)if(l.person===id&&l.name!==name)Object.assign(l,{name,updated:at})
+   page=12;save(data,'Cadastro alterado',id)
+ })
+}
+function lendForm(id,personId){
  const l0=id?(db.lends||[]).find(l=>l.id===id):null
+ const people=(db.people||[]).filter(p=>!p.deleted).sort((a,b)=>a.name.localeCompare(b.name))
  const own=db.accounts.filter(a=>a.kind!=='cartão')
  const d=l0?.date||today(),cents=x=>(x/100).toFixed(2).replace('.',',')
+ const pick0=l0?.person||personId||''
  const read=v=>{
    const rate=v.rate&&v.rate.trim()?number(v.rate,4):0
-   const l={id:l0?.id||uid(),name:v.name.trim(),phone:(v.phone||'').trim(),value:number(v.value),date:v.date,count:+v.count||1,first:v.first,mode:rate?v.mode||'simples':'sem',rate,notes:(v.notes||'').trim(),updated:new Date().toISOString()}
+   let person=v.person,p=people.find(x=>x.id===person)
+   if(!p){check((v.name||'').trim(),'Escolha um cadastro ou informe o nome da pessoa ou empresa.');p=findPerson(people,v.name)}
+   const l={id:l0?.id||uid(),person:p?.id||'',name:p?p.name:v.name.trim(),value:number(v.value),date:v.date,count:+v.count||1,first:v.first,mode:rate?v.mode||'simples':'sem',rate,notes:(v.notes||'').trim(),updated:new Date().toISOString()}
    if(l.mode==='sem')l.rate=0
    if(v.account)l.account=v.account
    if(l0?.tx){l.tx=l0.tx;l.account=l0.account}
-   checkLend(l);return l
+   checkLend(l);return {l,p}
  }
  modal(l0?'Editar empréstimo':'Novo empréstimo · Emprestei',`<section class="grid">
- ${required('name','Nome da pessoa').replace('value=""',`value="${esc(l0?.name||'')}"`)}
- ${field('phone','Telefone / WhatsApp',l0?.phone||'','tel','inputmode="tel" placeholder="(11) 91234-5678"')}
+ ${select('person','Cadastro (pessoa ou empresa)',[['','+ Novo cadastro'],...people.map(p=>[p.id,codeTxt(p)+' · '+p.name])],pick0)}
+ ${field('name','Nome da pessoa ou empresa','','text','data-new')}
+ ${field('phone','Telefone / WhatsApp','','tel','inputmode="tel" placeholder="(11) 91234-5678" data-new')}
+ ${select('kind','Tipo de cadastro',[['pessoa','Pessoa'],['empresa','Empresa']],'pessoa').replace('<select','<select data-new')}
  ${amount('value','Valor emprestado R$',l0?cents(l0.value):'')}
  ${field('date','Data do empréstimo',d,'date','required')}
  ${integer('count','Em quantas parcelas vai devolver',l0?.count||1)}
@@ -1219,15 +1264,28 @@ function lendForm(id){
  ${select('mode','Tipo de juros',lendModes.filter(m=>m[0]!=='sem'),l0&&l0.mode!=='sem'?l0.mode:'simples')}
  ${field('rate','Juros % ao mês (vazio = sem juros)',l0?.rate?(l0.rate/10000).toString().replace('.',','):'','text','inputmode="decimal"')}
  ${own.length&&!l0?.tx?select('account','Saiu de qual conta? (opcional)',[['','Não informar'],...own.map(a=>[a.id,a.name])],l0?.account||''):''}
- ${field('notes','Observação (opcional)',l0?.notes||'')}</section>`,
- v=>{const l=read(v),data=structuredClone(db);data.lends=data.lends||[];data.lendPays=data.lendPays||[]
-   if(l0){const i=data.lends.findIndex(x=>x.id===l0.id);data.lends[i]=l}else data.lends.push(l)
-   page=12;save(data,l0?'Empréstimo a terceiros alterado':'Empréstimo a terceiros lançado',l.id)},
+ ${field('notes','Observação deste empréstimo (opcional)',l0?.notes||'')}</section>`,
  v=>{
+   const {l,p}=read(v),data=structuredClone(db),at=new Date().toISOString()
+   data.people=data.people||[];data.lends=data.lends||[];data.lendPays=data.lendPays||[]
+   let created=null
+   if(!p){created={id:uid(),code:nextCode(data.people),name:l.name,phone:(v.phone||'').trim(),kind:v.kind||'pessoa',notes:'',updated:at};data.people.push(created);l.person=created.id}
+   if(l0){const i=data.lends.findIndex(x=>x.id===l0.id);data.lends[i]=l}else data.lends.push(l)
+   page=12;save(data,l0?'Empréstimo a terceiros alterado':'Empréstimo a terceiros lançado',l.id)
+   if(created)toast(`Cadastro ${codeTxt(created)} criado para ${created.name}. Os próximos empréstimos dele(a) entram no mesmo cadastro.`,'alert-green',8000)
+   else if(!l0)toast(`Empréstimo lançado no cadastro ${codeTxt(p)} · ${p.name}.`,'alert-green',6000)
+ },
+ v=>{
+   const sel=$('[name=person]'),isNew=!sel.value
+   for(const el of dlg.querySelectorAll('[data-new]')){el.parentElement.hidden=!isNew;el.disabled=!isNew}
+   const nm=$('[name=name]');if(nm)nm.required=isNew
    const m=$('[name=mode]');if(m)m.parentElement.hidden=!(v.rate&&v.rate.trim()&&v.rate.trim()!=='0')
-   if(!v.name||!v.value)return 'Informe o nome e o valor para ver as parcelas.'
-   const l=read(v),st=lendStatus(l,db.lendPays||[])
-   return `<p>${esc(lendMode(l))} · total a receber <b>${money(st.total)}</b>${st.interest?` (juros ${money(st.interest)})`:''}</p><details ${l.count<=12?'open':''}><summary>Parcelas</summary>${st.parcels.map(p=>`<p>${p.i}/${l.count} · ${date(p.due)} · ${money(p.value)}</p>`).join('')}</details>`
+   let warn=''
+   if(isNew&&v.name){const dup=findPerson(people,v.name);if(dup)warn=`<p class="note">Já existe o cadastro <b>${codeTxt(dup)} · ${esc(dup.name)}</b>: este empréstimo entra nele (não cria outro).</p>`}
+   else if(!isNew){const p=people.find(x=>x.id===sel.value),n=(db.lends||[]).filter(l=>!l.deleted&&l.person===p.id&&l.id!==l0?.id).length;warn=`<p class="note">Lançando no cadastro <b>${codeTxt(p)} · ${esc(p.name)}</b>${p.phone?' · '+esc(p.phone):''} · ${n} outro(s) empréstimo(s).</p>`}
+   if(!v.value||isNew&&!v.name)return warn+'Escolha o cadastro (ou digite o nome) e o valor para ver as parcelas.'
+   const {l}=read(v),st=lendStatus(l,db.lendPays||[])
+   return warn+`<p>${esc(lendMode(l))} · total a receber <b>${money(st.total)}</b>${st.interest?` (juros ${money(st.interest)})`:''}</p><details ${l.count<=12?'open':''}><summary>Parcelas</summary>${st.parcels.map(p=>`<p>${p.i}/${l.count} · ${date(p.due)} · ${money(p.value)}</p>`).join('')}</details>`
  })
 }
 function lendReceive(id){
@@ -1257,4 +1315,123 @@ function lendVoid(id){
  if(!confirm(`Estornar o recebimento de ${money(p.value)} em ${date(p.date)}?`))return
  const data=structuredClone(db);Object.assign(data.lendPays.find(x=>x.id===id),{voided:true,updated:new Date().toISOString()})
  if(dlg.open)dlg.close();save(data,'Recebimento de empréstimo estornado',p.lend)
+}
+
+// ---------- Relatórios em PDF ----------
+const reportMods={
+ 0:{title:'Relatório geral'},
+ 1:{title:'Despesas a pagar',f:r=>!r.income},
+ 2:{title:'Despesas pessoais',f:r=>!r.income&&areaOfEntry(r.t)==='Despesas Pessoais'},
+ 3:{title:'Despesas de casa',f:r=>!r.income&&areaOfEntry(r.t)==='Despesas de Casa'},
+ 4:{title:'Consórcios',f:r=>r.t.category==='Consórcios'},
+ 5:{title:'Financiamentos',f:r=>r.t.category==='Financiamentos'},
+ 6:{title:'Cartões de crédito',f:r=>!!r.t.card||r.t.sub==='Cartão de crédito'},
+ 7:{title:'Valores a receber',f:r=>r.income},
+ 10:{title:'Fechamento do mês · contas'},
+ 11:{title:'Juros e multas'},
+ 12:{title:'Emprestei · empréstimos a terceiros'}
+}
+function firstDate(){
+ const ds=[...everything.filter(x=>!x.deleted).flatMap(x=>[x.due,x.t.issued]),...db.payments.map(p=>p.date),...(db.lends||[]).map(l=>l.date),...(db.transactions||[]).map(t=>t.date)].filter(Boolean).sort()
+ return ds[0]||today().slice(0,8)+'01'
+}
+function reportForm(mod=page){
+ const m=reportMods[mod]?mod:0,first=firstDate(),end=monthEnd(month)
+ const presets=[['mes','Mês da tela ('+fmt(month)+')',month+'-01',end<today()?end:today()],['atual','Mês atual',now()+'-01',today()],['3m','Últimos 3 meses',shift(now()+'-01',-2),today()],['ano','Este ano',now().slice(0,4)+'-01-01',today()],['tudo','Desde o primeiro dia',first,today()]]
+ const def=m===0?'tudo':'mes'
+ const p0=presets.find(p=>p[0]===def)
+ modal('PDF · '+reportMods[m].title,`<section class="grid">
+ ${select('preset','Período',[...presets.map(p=>[p[0],p[1]]),['livre','Escolher datas']],def)}
+ ${field('from','De',p0[2],'date','required')}${field('to','Até',p0[3],'date','required')}
+ ${m===0?'':select('mod','Relatório de',Object.entries(reportMods).map(([k,v])=>[k,v.title]),String(m))}</section>
+ <p class="note">O PDF é gerado aqui no aparelho, com resumo, gráficos e todos os lançamentos do período, divididos por módulo.</p>`,
+ async v=>{
+   check(v.from<=v.to,'A data inicial deve ser antes da final.')
+   const k=+(v.mod??m),btnS=dlg.querySelector('button.primary');btnS.textContent='Gerando PDF…'
+   const spec=reportSpec(v.from,v.to,k),blob=await buildPdf(spec)
+   const name=`${k===0?'relatorio-geral':'relatorio-'+reportMods[k].title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'')}_${v.from}_a_${v.to}.pdf`
+   const url=downloadPdf(blob,name)
+   dlg.close();toast('PDF gerado: '+name,'alert-green',8000)
+   const st=$('[role=status]');st.innerHTML=`PDF gerado. <a href="${url}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Abrir o PDF</a>`
+ },v=>{
+   const pr=presets.find(p=>p[0]===v.preset)
+   const f=$('[name=from]'),t=$('[name=to]')
+   if(pr&&f.dataset.preset!==v.preset){f.value=pr[2];t.value=pr[3]}
+   f.dataset.preset=v.preset
+   for(const el of [f,t])el.parentElement.hidden=v.preset!=='livre'
+   return `<p>Período: <b>${date(f.value)}</b> a <b>${date(t.value)}</b></p>`
+ },'Gerar PDF')
+}
+function reportSpec(from,to,mod){
+ const inP=d=>d>=from&&d<=to
+ const R=everything.filter(x=>!x.deleted&&inP(x.due))
+ const sel=reportMods[mod]?.f?R.filter(reportMods[mod].f):R
+ const exp=sel.filter(out),inc=sel.filter(income)
+ const payIn=new Set(R.map(r=>r.id))
+ const rowById=new Map(everything.map(r=>[r.id,r]))
+ const pays=db.payments.filter(p=>!p.voided&&inP(p.date)&&rowById.get(p.row)&&(!reportMods[mod]?.f||reportMods[mod].f(rowById.get(p.row))))
+ const paidExp=sum(pays.filter(p=>!rowById.get(p.row).income),'value'),paidInc=sum(pays.filter(p=>rowById.get(p.row).income),'value')
+ const months=[];for(let m=from.slice(0,7);m<=to.slice(0,7)&&months.length<120;m=shift(m+'-01',1).slice(0,7))months.push(m)
+ const monthly=months.map(m=>{const a=sel.filter(x=>x.due.startsWith(m));return [fmt(m,true)+(months.length>12||from.slice(0,4)!==to.slice(0,4)?'/'+m.slice(2,4):''),sum(a.filter(income),total),sum(a.filter(out),total)]})
+ const typeMap=new Map();for(const x of exp){const k=x.t.sub||legacy[x.t.category]||x.t.category;typeMap.set(k,(typeMap.get(k)||0)+total(x))}
+ const types=[...typeMap].filter(x=>x[1]).sort((a,b)=>b[1]-a[1])
+ const fees=sum(sel,x=>x.feesPaid+x.extraPaid)
+ const cols=[{t:'Vencimento',w:62},{t:'Descrição',w:170},{t:'Tipo',w:110},{t:'Valor',w:70,r:1},{t:'Pago',w:66,r:1},{t:'Situação',w:58}]
+ const line=x=>({cells:[date(x.due),x.t.name+(x.t.count>1?` ${x.i}/${x.t.count}`:''),x.t.sub||legacy[x.t.category]||x.t.category,money(total(x)),money(x.paid),x.overdue?'Vencida':x.status],colors:[null,null,null,null,null,x.overdue?'red':!x.left?'green':null]})
+ const block=(title,list)=>({title,sub:`${list.length} lançamentos · ${money(sum(list,total))}`,cols,rows:[...list.sort((a,b)=>a.due.localeCompare(b.due)).map(line),{strong:1,cells:['','Total','',money(sum(list,total)),money(sum(list,'paid')),'']}],empty:'Nenhum lançamento no período.'})
+ const top=[...exp].sort((a,b)=>total(b)-total(a)).slice(0,15)
+ const topSec={title:'Maiores gastos do período',sub:'15 maiores lançamentos',cols,rows:top.map(line),empty:'Nenhuma despesa no período.'}
+ const period=`${date(from)} a ${date(to)}`
+ const spec={title:(mod===0?'Relatório geral':'Relatório · '+reportMods[mod].title),subtitle:`Período ${period} · emitido em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}`,money,footer:`Eu e Meu Financeiro · ${period}`,notes:[],sections:[]}
+ const lendsAll=(db.lends||[]).filter(l=>!l.deleted).map(l=>lendStatus(l,db.lendPays||[]))
+ const lendSection=()=>{
+   const people=(db.people||[]).filter(p=>!p.deleted)
+   const rows=[];for(const p of people){const ls=lendsAll.filter(st=>st.lend.person===p.id);if(!ls.length)continue
+     for(const st of ls)rows.push({cells:[codeTxt(p)+' '+p.name,date(st.lend.date),money(st.lend.value),lendMode(st.lend),money(st.received),money(st.left),st.status],colors:[null,null,null,null,null,st.lateCount?'red':null,st.lateCount?'red':st.done?'green':null]})}
+   for(const st of lendsAll.filter(st=>!people.some(p=>p.id===st.lend.person)))rows.push({cells:[st.lend.name,date(st.lend.date),money(st.lend.value),lendMode(st.lend),money(st.received),money(st.left),st.status]})
+   rows.push({strong:1,cells:['Total','',money(sum(lendsAll,st=>st.lend.value)),'',money(sum(lendsAll,'received')),money(sum(lendsAll,'left')),'']})
+   const due=lendsAll.flatMap(st=>st.parcels.filter(p=>inP(p.due)).map(p=>({st,p}))).sort((a,b)=>a.p.due.localeCompare(b.p.due))
+   const got=(db.lendPays||[]).filter(p=>!p.voided&&inP(p.date))
+   return [{title:'Emprestei · crédito a receber de terceiros',sub:'posição de hoje',notes:['Não entra no saldo nem no ponto de equilíbrio: é crédito com risco de não pagamento.'],cols:[{t:'Cadastro',w:150},{t:'Data',w:56},{t:'Emprestado',w:66,r:1},{t:'Condição',w:100},{t:'Recebido',w:62,r:1},{t:'Falta',w:62,r:1},{t:'Situação',w:58}],rows:lendsAll.length?rows:[],empty:'Nenhum empréstimo a terceiros.'},
+     {title:'Parcelas de terceiros que vencem no período',sub:`${due.length} parcelas · recebido no período ${money(sum(got,'value'))}`,cols:[{t:'Vencimento',w:62},{t:'Cadastro',w:200},{t:'Parcela',w:50},{t:'Valor',w:70,r:1},{t:'Falta',w:70,r:1},{t:'Situação',w:70}],rows:due.map(({st,p})=>({cells:[date(p.due),(personOf(st.lend)?codeTxt(personOf(st.lend))+' ':'')+st.lend.name,p.i+'/'+st.lend.count,money(p.value),money(p.left),p.status],colors:[null,null,null,null,null,p.late?'red':!p.left?'green':null]})),empty:'Nenhuma parcela de terceiros no período.'}]
+ }
+ const feeSection=()=>{
+   const list=sel.filter(x=>x.feesPaid+x.extraPaid>0||(!x.left&&x.interest&&x.t.category==='Financiamentos')).sort((a,b)=>(b.feesPaid+b.extraPaid)-(a.feesPaid+a.extraPaid))
+   return {title:'Juros e multas pagos',sub:money(sum(list,x=>x.feesPaid+x.extraPaid))+' em atraso/pago a mais',cols:[{t:'Vencimento',w:62},{t:'Descrição',w:180},{t:'Tipo',w:110},{t:'Multa/mora',w:72,r:1},{t:'Pago a mais',w:72,r:1},{t:'Juros contrato',w:72,r:1}],rows:list.map(x=>({cells:[date(x.due),x.t.name+(x.t.count>1?` ${x.i}/${x.t.count}`:''),x.t.sub||x.t.category,money(x.feesPaid),money(x.extraPaid),money(x.left?0:x.interest)]})),empty:'Nenhum juro ou multa no período.'}
+ }
+ const accSection=()=>{
+   const b=balances(db,everything,to.slice(0,7))
+   const tx=(db.transactions||[]).filter(t=>inP(t.date))
+   return [{title:'Contas bancárias',sub:'saldos no fim do período',cols:[{t:'Conta',w:160},{t:'Saldo inicial',w:80,r:1},{t:'Entradas no mês',w:80,r:1},{t:'Saídas no mês',w:80,r:1},{t:'Saldo no sistema',w:85,r:1},{t:'Extrato',w:80,r:1}],rows:b.map(x=>({cells:[x.account.name,money(x.opening),money(x.in),money(x.out),money(x.system),x.statement===null?'—':money(x.statement)],colors:[null,null,null,null,null,x.diff?'red':'green']})),empty:'Nenhuma conta cadastrada.'},
+     {title:'Movimentos de extrato importados',sub:`${tx.length} movimentos`,cols:[{t:'Data',w:60},{t:'Conta',w:100},{t:'Descrição',w:200},{t:'Valor',w:80,r:1},{t:'Tratamento',w:100}],rows:tx.sort((a,b)=>a.date.localeCompare(b.date)).map(t=>({cells:[date(t.date),db.accounts.find(a=>a.id===t.account)?.name||'',t.memo,money(t.amount),t.kind],colors:[null,null,null,t.amount<0?'red':'green',null]})),empty:'Nenhum extrato importado no período.'}]
+ }
+ if(mod===0){
+   const e=sum(R.filter(out),total),i=sum(R.filter(income),total)
+   spec.summary=[['Entradas previstas',money(i),'green'],['Entradas recebidas',money(paidInc),'green'],['Despesas do período',money(e),'red'],['Despesas pagas',money(paidExp),''],['Saldo (entradas - despesas)',money(i-e),i-e<0?'red':'accent'],['Em aberto (a pagar)',money(sum(R.filter(out),'left')),'gold'],['Juros e multas pagos',money(fees),'red'],['Ponto de equilíbrio',i?Math.round(100*e/i)+'% usado':'sem entradas',i&&e<=i?'accent':'red'],['Crédito a receber (Emprestei)',money(sum(lendsAll,'left')),'gold']]
+   spec.notes.push('Valores por data de vencimento, com baixas e encargos. Entradas e despesas pagas contam pela data do pagamento. O Emprestei não entra no saldo.')
+   spec.monthly=monthly;spec.types=types
+   spec.sections.push(topSec)
+   spec.sections.push({h1:'Lançamentos por módulo',page:1})
+   for(const k of [3,2,5,4,6,7]){const list=R.filter(reportMods[k].f);spec.sections.push(block(reportMods[k].title,list))}
+   const others=R.filter(out).filter(x=>!['Despesas Pessoais','Despesas de Casa'].includes(areaOfEntry(x.t)))
+   if(others.length)spec.sections.push(block('Outras despesas',others))
+   spec.sections.push({h1:'Juros, terceiros e contas',page:1},feeSection(),...lendSection(),...accSection())
+ }else if(mod===12){
+   spec.summary=[['Crédito a receber',money(sum(lendsAll,'left')),'gold'],['Em atraso',money(sum(lendsAll,'late')),'red'],['Recebido (total)',money(sum(lendsAll,'received')),'green'],['Emprestado (total)',money(sum(lendsAll,st=>st.lend.value)),''],['Juros combinados',money(sum(lendsAll,'interest')),''],['Cadastros',String((db.people||[]).filter(p=>!p.deleted).length),'']]
+   spec.sections.push(...lendSection())
+ }else if(mod===11){
+   spec.summary=[['Multa e mora',money(sum(sel,'feesPaid')),'red'],['Pago a mais',money(sum(sel,'extraPaid')),'red'],['Juros de contrato quitados',money(sum(sel.filter(x=>!x.left),'interest')),'gold']]
+   spec.sections.push(feeSection())
+ }else if(mod===10){
+   spec.sections.push(...accSection())
+ }else{
+   const income7=mod===7
+   spec.summary=income7?[['Entradas previstas',money(sum(inc,total)),'green'],['Recebido',money(paidInc),'green'],['Falta receber',money(sum(inc,'left')),'gold']]
+     :[['Total do período',money(sum(exp,total)),'red'],['Pago no período',money(paidExp),''],['Em aberto',money(sum(exp,'left')),'gold'],['Vencidas',String(exp.filter(x=>x.overdue).length),'red'],['Lançamentos',String(exp.length),''],['Juros e multas pagos',money(fees),'red']]
+   spec.monthly=monthly
+   if(!income7){spec.types=types;spec.sections.push(topSec)}
+   else{const tm=new Map();for(const x of inc){const k=x.t.sub||x.t.category;tm.set(k,(tm.get(k)||0)+total(x))};spec.types=[...tm].sort((a,b)=>b[1]-a[1]);spec.typesTitle='Entradas por tipo'}
+   spec.sections.push(block('Lançamentos · '+reportMods[mod].title,sel))
+ }
+ return spec
 }
