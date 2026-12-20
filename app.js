@@ -1,8 +1,11 @@
 import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js'
 import * as drive from './driveSync.js'
+import {synchronizer,hasRecords} from './autoSync.js'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-let db=empty(),all=[],month=now(),page=0,days=7,filter={},snapshot=null,remote,googleReady=false
+let db=empty(),all=[],month=now(),page=0,days=7,filter={},snapshot=null,googleReady=false
+let syncLabel='Somente neste dispositivo · Conectar ao Drive',invalidLocal=false
+const bindingKey=key+'.driveFile'
 let timer
 function toast(msg){
  const el=$('[role=status]');el.textContent=msg;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,5000)
@@ -15,13 +18,56 @@ try{
  snapshot=localStorage.getItem(key)
  if(snapshot){let data=JSON.parse(snapshot);rows(data);db=data}
  document.body.classList.toggle('dark',localStorage.theme==='dark')
-}catch(e){alert('Não foi possível abrir a base local. Faça backup antes de restaurar. '+e.message)}
+ if(localStorage.getItem(bindingKey))syncLabel='Reconecte ao Google para sincronizar'
+}catch(e){invalidLocal=true;alert('Não foi possível abrir a base local. Faça backup antes de restaurar. '+e.message)}
+function report(message){
+ syncLabel=message
+ if($('#drive-state'))$('#drive-state').textContent=message
+ if($('#drive-detail'))$('#drive-detail').textContent=message
+ if($('#drive-controls'))$('#drive-controls').innerHTML=driveControls()
+}
+function current(){
+ check(!invalidLocal,'Restaure a base local antes de sincronizar.')
+ check(localStorage.getItem(key)===snapshot,'Outra aba alterou a base. Recarregue a página.')
+ return db
+}
+const automatic=synchronizer({
+ drive,read:current,report,
+ bind(cloud,local){
+   const previous=localStorage.getItem(bindingKey)
+   check(!previous||previous===cloud.id,'Arquivo diferente. Reconecte com a conta original.')
+   if(!previous&&hasRecords(local)&&local.id!==cloud.db.id){
+     if(!confirm('Este navegador já tem dados. Combinar esses registros com a conta do Drive selecionada?')){
+       automatic.stop();render();report('Conexão cancelada');throw Error('Cancelado')
+     }
+   }
+   localStorage.setItem(bindingKey,cloud.id)
+ },
+ apply(data){
+   current()
+   const json=JSON.stringify(data)
+   localStorage.setItem(key,json);snapshot=json;db=data
+   if(!dlg.open)render()
+   else dlg.addEventListener('close',()=>render(),{once:true})
+ }
+})
+function sync(){
+ if(!drive.connected()){
+   if(localStorage.getItem(bindingKey))report('Reconecte ao Google para sincronizar')
+   return
+ }
+ if(!navigator.onLine)return report('Sem conexão · alterações locais aguardando envio')
+ return automatic.run()
+}
 function save(data,action,target){
  if(action)data.audit.push({id:uid(),action,target,at:new Date().toISOString()}),data.revision++
  rows(data)
  check(localStorage.getItem(key)===snapshot,'Outra aba alterou os dados. Recarregue a página.')
  const json=JSON.stringify(data)
- localStorage.setItem(key,json);snapshot=json;db=data;filter={};dlg.close();render();toast('Salvo neste navegador')
+ localStorage.setItem(key,json);snapshot=json;db=data;invalidLocal=false;filter={};dlg.close();render()
+ if(drive.connected())report('Salvo localmente · sincronizando…')
+ else toast('Salvo neste navegador')
+ sync()
 }
 const titles=['Resumo do mês','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive']
 const paths=[
@@ -113,12 +159,16 @@ function cards(){
  Fatura ${money(sum(bill,total))} · A pagar ${money(sum(bill,'left'))}${list(bill)}</article>`
  }).join(''):emptyMsg('Cadastre um cartão para lançar compras.'))
 }
+function driveControls(){
+ if(drive.connected()&&syncLabel.includes('Arquivo não encontrado')&&!localStorage.getItem(bindingKey))
+   return btn('create-drive','Criar arquivo nesta conta')+btn('disconnect','Desconectar')
+ return drive.connected()?btn('sync','Verificar agora')+btn('disconnect','Desconectar'):btn('connect',googleReady?'Conectar ao Google':'Preparar conexão','primary')
+}
 function dataPage(){
- return `<article><h2>Google Drive</h2><p>Sincronização manual · ${drive.connected()?'Conectado':'Desconectado'}. Cada transferência substitui a base inteira. Exporte antes de trocar de dispositivo.</p>
- <p>Em outro dispositivo, use a mesma conta e escolha “Usar base do Drive” antes de editar. Ao terminar, escolha “Enviar base local”.</p>
+ return `<article><h2>Google Drive · Sincronização automática</h2><p id="drive-detail">${esc(syncLabel)}</p>
+ <p>Use a mesma conta em todos os dispositivos. Enquanto conectado, o app envia cada alteração e consulta o Drive ao voltar à página e a cada 15 segundos com a aba visível. Aguarde “Sincronizado” antes de fechar. Se a sessão expirar, reconecte.</p>
  ${location.origin==='https://rogfacastro2017-pixel.github.io'?'':field('client','ID do cliente OAuth Web',localStorage.client||'')}
- <header>${drive.connected()?btn('sync','Consultar Drive')+btn('disconnect','Desconectar'):btn('connect',googleReady?'Conectar ao Google':'Preparar conexão','primary')}</header>
- ${remote!==undefined?`<p>${remote?'Drive · revisão '+remote.db.revision+' · '+remote.db.entries.length+' lançamentos':'Arquivo não encontrado nesta conta.'}</p>${btn('push','Enviar base local','primary')} ${remote?btn('pull','Usar base do Drive'):''}`:''}</article>
+ <header id="drive-controls">${driveControls()}</header></article>
  <article><h2>Armazenamento local</h2><p>Revisão ${db.revision} · ${db.entries.length} lançamentos · ${db.payments.length} baixas</p>${btn('export','Exportar JSON')} ${btn('import','Importar JSON')}<input hidden type="file" accept=".json" id="file"></article>
  <article><h2>Histórico de alterações</h2>${db.audit.slice().reverse().map(x=>`<p>${new Date(x.at).toLocaleString('pt-BR')} · ${esc(x.action)} <small>${esc(x.target)}</small></p>`).join('')}</article>`
 }
@@ -129,6 +179,10 @@ function render(){
  $('nav').scrollLeft=scroll
  main.innerHTML=`<header class="top"><h1>${titles[page]}</h1><section>${page!==8?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
  (page===0?dashboard():page===6?cards():page===8?dataPage():ledger())
+ const status=document.createElement('button')
+ status.id='drive-state';status.dataset.a='page:8';status.textContent=syncLabel
+ status.style.cssText='white-space:normal;overflow-wrap:anywhere;margin-bottom:12px;max-width:100%;font-size:12px'
+ if(page!==8)main.querySelector('.top').after(status)
 }
 const amount=(k,s,v='0')=>field(k,s,v,'text','required inputmode="decimal"')
 const integer=(k,s,v,max)=>field(k,s,v,'number',`required min="1" max="${max}"`)
@@ -197,7 +251,7 @@ function pay(id){
 }
 function restore(data,action){
  rows(data)
- if(confirm('Substituir todos os dados locais? Exporte antes se precisar preservar a cópia atual.'))save(structuredClone(data),action,data.id)
+ if(confirm('Substituir a cópia local? Ao sincronizar, os registros importados serão combinados com os do Drive.'))save(structuredClone(data),action,data.id)
 }
 main.onchange=async e=>{
  try{
@@ -235,29 +289,41 @@ document.onclick=async e=>{
  link.download=drive.filename;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);return
  }
  case 'import':return $('#file').click()
- case 'disconnect':drive.disconnect();remote=undefined;break
+ case 'disconnect':automatic.stop();report('Desconectado · dados locais preservados');break
+ case 'create-drive':{
+   check(!localStorage.getItem(bindingKey),'Confira a conta conectada.')
+   if(!confirm('Criar um novo arquivo financeiro nesta conta Google com os registros deste navegador?'))return
+   busy=true
+   const created=await drive.push(current(),null)
+   localStorage.setItem(bindingKey,created.id)
+   sync();break
+ }
  case 'connect':
  if($('[name=client]'))localStorage.client=$('[name=client]').value.trim()
  busy=true
  if(!googleReady){await drive.loadGoogle();googleReady=true;break}
- remote=undefined;await drive.connect(location.origin==='https://rogfacastro2017-pixel.github.io'
+ await drive.connect(location.origin==='https://rogfacastro2017-pixel.github.io'
    ?'140076238569-6kl2jk7d30jnmugl5tmt6dh3aiivb8vh.apps.googleusercontent.com':localStorage.client)
- case 'sync':
- busy=true;remote=undefined;remote=await drive.readDrive();break
- case 'pull':{
- busy=true
- const latest=await drive.readDrive()
- check(latest?.id===remote.id&&latest.version===remote.version,'O arquivo mudou. Consulte o Drive novamente.')
- return restore(latest.db,null)
- }
- case 'push':
- check(snapshot===localStorage.getItem(key),'Recarregue a página.')
- if(!confirm('Gravar esta base no Google Drive? A versão anterior será substituída.'))return
- busy=true;remote=await drive.push(db,remote);toast('Gravação verificada no Drive');break
+ case 'sync':report('Sincronizando…');sync();break
  }
  render()
  }catch(err){if(busy)render();fail(err)}finally{busy=false}
 }
 let lastDay=today()
-window.addEventListener('focus',()=>{if(today()!==lastDay&&!dlg.open){lastDay=today();render()}})
+window.addEventListener('focus',()=>{if(today()!==lastDay&&!dlg.open){lastDay=today();render()}sync()})
+window.addEventListener('online',sync)
+window.addEventListener('offline',sync)
+window.addEventListener('storage',e=>{
+ if(e.key!==key||!e.newValue)return
+ try{
+   const next=JSON.parse(e.newValue);rows(next)
+   if(localStorage.getItem(key)!==e.newValue)return
+   snapshot=e.newValue;db=next
+   if(!dlg.open)render()
+   else dlg.addEventListener('close',()=>render(),{once:true})
+   sync()
+ }catch(e){report(e.message)}
+})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+setInterval(()=>{if(!document.hidden)sync()},15000)
 render()
