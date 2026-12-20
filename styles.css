@@ -170,3 +170,19 @@ h3{font-size:15px;margin:18px 0 6px}
 .tx.slip{grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1.2fr) auto}
 .tx .amount{font-weight:700;white-space:nowrap;align-self:center}
 @media (max-width:700px){.tx.slip{grid-template-columns:1fr 1fr}.tx.slip>div:first-child{grid-column:1/-1}}
+dialog input[type=text]:not([name=code]):not([name=client]),dialog textarea:not([name=code]){text-transform:uppercase}
+
+.equil{display:grid;gap:8px;width:100%;text-align:left;border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:0 0 14px;background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer}
+.equil.green{border-color:#16ab89;background:color-mix(in srgb,#16ab89 10%,transparent)}
+.equil.red{border-color:#e0565a;background:color-mix(in srgb,#e0565a 10%,transparent)}
+.equil-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.equil.green strong{color:#0f8f72}.equil.red strong{color:#c93b40}
+.equil-bar{height:10px;border-radius:9px;background:var(--line,#e3e7ee);overflow:hidden}
+.equil-bar i{display:block;height:100%;border-radius:9px}
+.equil.green .equil-bar i{background:#16ab89}.equil.red .equil-bar i{background:#e0565a}
+.equil small{line-height:1.4}
+[role=status].alert-green{background:#0f8f72}[role=status].alert-red{background:#c93b40}
+[role=status]{max-width:min(92vw,560px);text-align:center;z-index:50}
+button.equil{display:grid!important;justify-content:stretch;justify-items:stretch;align-items:start;white-space:normal;height:auto;min-height:0;overflow:hidden}
+button.equil>*{min-width:0;width:100%;white-space:normal;overflow-wrap:anywhere}
+button.equil .equil-head{display:flex}

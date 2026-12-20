@@ -80,7 +80,7 @@ test('importação, duplicatas e referências inválidas',()=>{
  assert.throws(()=>rows({...db,entries:[t,t]}))
  assert.throws(()=>rows({...db,payments:[{id:uid(),row:'x'}]}))
  assert.throws(()=>rows({...db,version:2}))
- for(let bad of [{count:0},{count:361},{value:0},{due:'2024-02-30'},{rate:-1}])assert.throws(()=>schedule({...t,...bad}))
+ for(let bad of [{count:0},{count:1201},{value:0},{due:'2024-02-30'},{rate:-1}])assert.throws(()=>schedule({...t,...bad}))
 })
 test('Drive simulado cria, confere versão e atualiza',async()=>{
  const original=globalThis.fetch

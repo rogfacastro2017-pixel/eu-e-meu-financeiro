@@ -1,7 +1,7 @@
 // Conciliação bancária: sugestões para cada movimento do extrato, aplicação sem duplicidade
 // e saldos por conta para o fechamento do mês.
-import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220h'
-import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220h'
+import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220k'
+import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220k'
 
 const daysBetween=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/86400000
 const nowIso=()=>new Date().toISOString()
@@ -44,10 +44,12 @@ export function suggest(db,all,account,x){
    // Conta de casa ou pessoal (água, luz, escola…) paga com este cartão: dá baixa nela.
    const bills=live.filter(r=>!r.income&&!r.t.card&&r.left&&daysBetween(r.due,x.date)<=20&&(r.left===value||looksRecurring(r,x,value)||value>r.left&&value<=r.left*1.3&&sameName(r,x)))
    for(const r of bills)add('conciliar:'+r.id,`Conta do sistema paga neste cartão: ${r.t.name}${r.t.count>1?' '+r.i+'/'+r.t.count:''} · vence ${br(r.due)}${r.left!==value?' · '+feeLabel(r,value):''}`)
+   const bill=billFor(db,all,acc.card,x.date)
+   if(bill)add('parte:'+bill.t.id,`Detalhar a fatura de ${br(bill.t.due)} (dá baixa dentro da fatura, sem somar de novo)`)
    add('compra',p?`Nova compra parcelada ${p.i}/${p.n}`:'Nova compra no cartão')
    add('pendente','Deixar pendente');add('ignorar','Ignorar')
    const firstBill=opts.find(o=>o[0].startsWith('conciliar:'))
-   pick=opts[0][0].startsWith('existente:')?opts[0][0]:firstBill&&bills.length===1?firstBill[0]:hint.kind==='despesa'?'compra':'pendente'
+   pick=opts[0][0].startsWith('existente:')?opts[0][0]:firstBill&&bills.length===1?firstBill[0]:bill?'parte:'+bill.t.id:hint.kind==='despesa'?'compra':'pendente'
    return {opts,value:pick,sub:hint.sub&&areaOf(hint.sub)!=='Despesas a Pagar'?hint.sub:''}
  }
  // Transferência entre contas próprias: movimento oposto em outra conta, até 3 dias.
@@ -58,6 +60,8 @@ export function suggest(db,all,account,x){
  const rowIncome=new Map(all.map(r=>[r.id,r.income]))
  const paid=db.payments.filter(p=>!p.voided&&!p.tx&&p.value===value&&rowIncome.get(p.row)===credit&&daysBetween(p.date,x.date)<=5)
  const slips=credit?(db.payrolls||[]).filter(p=>!p.deleted&&!p.tx&&p.net===value&&daysBetween(p.pay,x.date)<=10):[]
+ const whole=!credit?live.filter(r=>r.t.sub==='Cartão de crédito'&&!r.t.card&&!r.income&&daysBetween(r.due,x.date)<=20&&billOpen(db,all,r)===value&&billOpen(db,all,r)!==r.left):[]
+ for(const r of whole)add('faturatotal:'+r.t.id,`Pagar a fatura de ${br(r.due)} inteira (fatura + compras detalhadas)`)
  for(const p of slips)add('holerite:'+p.id,`Crédito do holerite ${p.ref.slice(5)}/${p.ref.slice(0,4)} (já lançado pelo PDF: só vincular)`)
  for(const r of open)add('conciliar:'+r.id,`Baixar conta do sistema: ${r.t.name}${r.t.count>1?' '+r.i+'/'+r.t.count:''} · vence ${br(r.due)}${r.left!==value?' · '+feeLabel(r,value):''}`)
  for(const p of paid){const r=all.find(y=>y.id===p.row);add('vincular:'+p.id,`Já registrada no sistema: ${r.t.name} em ${br(p.date)} (só vincular)`)}
@@ -67,6 +71,7 @@ export function suggest(db,all,account,x){
  for(const a of db.accounts)if(a.id!==account&&a.kind!=='cartão')add('transf:'+a.id,(credit?'Transferência recebida de ':'Transferência para ')+a.name)
  add('pendente','Deixar pendente');add('ignorar','Ignorar (não conta no saldo do sistema)')
  if(slips.length)pick='holerite:'+slips[0].id
+ else if(whole.length)pick='faturatotal:'+whole[0].t.id
  else if(pair)pick='transf:'+pair.account
  else if(open.length&&(open.length===1||open[0].left===value&&open[1].left!==value))pick='conciliar:'+open[0].id
  else if(paid.length===1)pick='vincular:'+paid[0].id
@@ -143,6 +148,15 @@ export function apply(data,account,items,parsed){
      const issued=p?shift(x.date,-(p.i-1)):x.date
      const t=entryBase(x,{category:'Cartão de Crédito',card:card.id,sub,issued,due:invoice(issued,card),value:p?value*p.n:value,count:p?p.n:1,name:clean(x.memo.replace(/(?:PARC(?:ELA)?\.?\s*)?\d{1,2}\s*(?:\/|DE)\s*\d{1,2}\s*$/i,''))||'Compra no cartão'})
      data.entries.push(t);Object.assign(tx,{kind:'compra',entry:t.id,sub});created++
+   }else if(action==='parte'){
+     check(acc.kind==='cartão','Detalhar fatura só com extrato de cartão.')
+     check(sub,'Escolha o tipo de gasto para: '+tx.memo)
+     const t=detailBill(data,ref,x,sub,value,at)
+     Object.assign(tx,{kind:'parte',entry:t.id,sub,bill:ref});created++
+   }else if(action==='faturatotal'){
+     const r0=rows(data)
+     for(const r of r0.filter(r=>!r.deleted&&r.left>0&&(r.t.id===ref||r.t.bill===ref)))pay(r.id,r.left)
+     Object.assign(tx,{kind:'conciliado',entry:ref});linked++
    }else if(action==='holerite'){
      const p=data.payrolls.find(y=>y.id===ref);check(p&&!p.tx,'Holerite já vinculado.')
      linkPayroll(data,p,tx,account,at);linked++
@@ -268,7 +282,7 @@ export function recurring(db,all,now=new Date().toISOString().slice(0,10)){
 export function createRecurring(data,c,{name,sub,value,day,count}){
  check(name&&name.trim(),'Informe a descrição da recorrência.')
  check(Number.isSafeInteger(value)&&value>0,'Valor inválido em '+name)
- check(count>=1&&count<=24,'Escolha de 1 a 24 meses.')
+ check(Number.isInteger(count)&&count>=1&&count<=1200,'Informe quantos meses lançar.')
  const category=c.credit?Object.entries(incomeSubs).find(([,l])=>l.includes(sub))?.[0]||'Outras receitas':c.card?'Cartão de Crédito':areaOf(sub)
  check(category,'Escolha o tipo de '+(c.credit?'entrada':'gasto')+' para '+name)
  const card=c.card&&data.cards.find(x=>x.id===c.card)
@@ -292,4 +306,45 @@ export function linkPayroll(data,p,tx,account,at){
  const ids=new Set(p.items.map(i=>i.entry+'/1'))
  for(const pay of data.payments)if(ids.has(pay.row)&&!pay.voided&&pay.account!==account)Object.assign(pay,{account,updated:at})
  Object.assign(tx,{kind:'holerite',payroll:p.id})
+}
+
+// ---------- Fatura do cartão lançada como conta, detalhada pelo OFX do cartão ----------
+// Fatura em aberto (ou paga) do cartão que cobre a data da compra.
+function billFor(db,all,card,dateStr){
+ const c=db.cards.find(k=>k.id===card)
+ const target=c?invoice(dateStr,c):dateStr
+ const bills=all.filter(r=>!r.deleted&&r.t.sub==='Cartão de crédito'&&!r.t.card&&r.t.billCard===card&&r.t.value>0&&r.due>=dateStr&&daysBetween(r.due,dateStr)<=50)
+   .sort((a,b)=>daysBetween(a.due,target)-daysBetween(b.due,target))
+ return bills[0]||null
+}
+// Valor em aberto da fatura inteira: resto da fatura + itens detalhados.
+export function billOpen(db,all,r){
+ return r.left+all.filter(x=>!x.deleted&&x.t.bill===r.t.id).reduce((s,x)=>s+x.left,0)
+}
+// Cria o item detalhado e tira o valor de dentro da fatura (sem somar duas vezes).
+export function detailBill(data,billId,x,sub,value,at){
+ const bill=data.entries.find(e=>e.id===billId)
+ check(bill&&!bill.deleted,'Fatura não encontrada.')
+ const billRow=rows(data).find(r=>r.t.id===billId)
+ const pays=data.payments.filter(p=>!p.voided&&p.row===billId+'/1')
+ check(value<=bill.value,`As compras passam do valor da fatura de ${br(bill.due)}. Confira o valor da fatura.`)
+ const category=areaOf(sub)||'Despesas Pessoais'
+ const t={id:uid(),category,sub,name:(clean(x.memo)||'Compra no cartão'),party:'',issued:x.date<=bill.due?x.date:bill.due,due:bill.due,card:'',value,count:1,mode:modes[0],rate:0,fine:0,daily:0,source:'fatura',bill:billId,updated:at}
+ data.entries.push(t)
+ bill.original=bill.original||bill.value
+ const rest=bill.value-value
+ // Primeiro usa a parte ainda em aberto da fatura; o que faltar vem da parte já paga
+ // (o pagamento é dividido entre a fatura e o item, na mesma data e conta).
+ let move=value-Math.min(value,billRow.left)
+ for(const p of pays.sort((a,b)=>b.date.localeCompare(a.date))){
+   if(move<=0)break
+   const m=Math.min(move,p.value-(p.extra||0))
+   if(m<=0)continue
+   data.payments.push({id:uid(),row:t.id+'/1',date:p.date,value:m,...(p.account?{account:p.account}:{}),...(p.tx?{tx:p.tx}:{})})
+   if(p.value-m>0)Object.assign(p,{value:p.value-m,updated:at});else Object.assign(p,{voided:true,updated:at})
+   move-=m
+ }
+ if(rest>0)Object.assign(bill,{value:rest,updated:at})
+ else Object.assign(bill,{deleted:true,updated:at})
+ return t
 }

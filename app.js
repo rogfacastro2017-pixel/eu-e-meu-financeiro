@@ -1,13 +1,13 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220h'
-import * as drive from './driveSync.js?v=20261220h'
-import * as receipts from './receipts.js?v=20261220h'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220h'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220h'
-import * as ofx from './ofx.js?v=20261220h'
-import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220h'
-import {decode} from './codes.js?v=20261220h'
-import * as scanner from './scanner.js?v=20261220h'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220h'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220k'
+import * as drive from './driveSync.js?v=20261220k'
+import * as receipts from './receipts.js?v=20261220k'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220k'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220k'
+import * as ofx from './ofx.js?v=20261220k'
+import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220k'
+import {decode} from './codes.js?v=20261220k'
+import * as scanner from './scanner.js?v=20261220k'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220k'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -23,8 +23,8 @@ try{
  }
 }catch{resumeBlocked=true;syncLabel='Reconecte ao Google para confirmar sua conta.'}
 let timer
-function toast(msg){
- const el=$('[role=status]');el.textContent=msg;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,5000)
+function toast(msg,kind='',ms=5000){
+ const el=$('[role=status]');el.textContent=msg;el.className=kind;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,ms)
 }
 function fail(e){
  if(dlg.open)dlg.querySelector('output').textContent=e.message
@@ -104,6 +104,9 @@ async function flushReceipts(){
  finally{flushing=false}
 }
 function save(data,action,target){
+ upperAll(data)
+ const before=db.entries.find(e=>e.id===target),after=data.entries.find(e=>e.id===target)
+ const watch=after&&!after.deleted&&!incomes.includes(after.category)&&(!before||before.value!==after.value||before.due!==after.due)?after:null
  if(action)data.audit.push({id:uid(),action,target,at:new Date().toISOString()}),data.revision++
  rows(data)
  check(localStorage.getItem(key)===snapshot,'Outra aba alterou os dados. Recarregue a página.')
@@ -111,7 +114,27 @@ function save(data,action,target){
  localStorage.setItem(key,json);snapshot=json;db=data;invalidLocal=false;filter={};dlg.close();render()
  if(drive.connected())report('Salvo localmente · sincronizando…')
  else toast('Salvo neste navegador')
+ if(watch){const r=all.find(x=>x.t.id===watch.id);if(r)equilibriumAlert(r.due.slice(0,7))}
  sync()
+}
+// Ponto de equilíbrio: despesas do mês x recebimentos previstos do mesmo mês.
+function equilibrium(m=month){
+ const a=monthly(m),inc=sum(a.filter(income),total),exp=sum(a.filter(out),total)
+ return {inc,exp,ok:inc>0&&exp<=inc,pct:inc?Math.round(100*exp/inc):0,rest:inc-exp}
+}
+function equilibriumAlert(m){
+ const e=equilibrium(m),when=fmt(m)
+ if(!e.inc)return toast(`Cuidado: não há recebimentos previstos em ${when}. Lance o salário ou as entradas do mês para acompanhar o verdinho.`,'alert-red',9000)
+ if(e.ok)toast(`Você está no verdinho! ${when}: despesas de ${money(e.exp)} para ${money(e.inc)} previstos (${e.pct}% usado, sobram ${money(e.rest)}).`,'alert-green',9000)
+ else toast(`Cuidado, você não está mais no verdinho. Atenção com as despesas! ${when}: as despesas passaram ${money(-e.rest)} do previsto para receber (${e.pct}%).`,'alert-red',10000)
+}
+function equilibriumBox(m=month){
+ const e=equilibrium(m)
+ const msg=!e.inc?'Sem recebimentos previstos neste mês. Lance o salário ou as entradas para acompanhar.':e.ok?`Você está no verdinho. Sobram ${money(e.rest)} das entradas previstas.`:`Cuidado, você não está mais no verdinho. As despesas passaram ${money(-e.rest)} do previsto.`
+ return `<button type="button" class="equil ${e.ok?'green':'red'}" data-a="goto:1">
+ <span class="equil-head"><b>Ponto de equilíbrio · ${fmt(m)}</b><strong>${e.inc?e.pct+'%':'—'}</strong></span>
+ <span class="equil-bar"><i style="width:${Math.min(100,e.pct)}%"></i></span>
+ <small>${msg} Despesas ${money(e.exp)} · Entradas previstas ${money(e.inc)}</small></button>`
 }
 const titles=['Resumo do mês','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive','Início','Fechamento do mês','Juros e multas']
 const paths=[
@@ -146,7 +169,7 @@ const income=x=>x.income,out=x=>!x.income,total=x=>x.left+x.paid
 function list(a){
  return a.length?`<div class="list">${a.map(x=>`<div class="row" data-a="pay:${x.id}" role="button" tabindex="0">
  <i class="${x.income?'green':''}">${icon(x.income?13:x.t.card?6:1)}</i>
- <div><b>${esc(x.t.name)} ${x.t.count>1?`· ${x.i}/${x.t.count}`:''}</b><small>${esc(x.t.sub||x.t.category)}${x.t.estimate&&x.left?' · <span class="gold">valor estimado</span>':''}${x.t.card?' · '+esc(db.cards.find(c=>c.id===x.t.card)?.name||'cartão'):''} ${esc(x.t.party)}</small></div>
+ <div><b>${esc(x.t.name)} ${x.t.count>1?`· ${x.i}/${x.t.count}`:''}</b><small>${esc(x.t.sub==='Cartão de crédito'&&!x.t.card?'Cartão de crédito (fatura)':x.t.sub||x.t.category)}${x.t.bill?' · <span class="gold">na fatura do cartão</span>':''}${x.t.original?' · detalhada (total '+money(x.t.original)+')':''}${x.t.estimate&&x.left?' · <span class="gold">valor estimado</span>':''}${x.t.card?' · '+esc(db.cards.find(c=>c.id===x.t.card)?.name||'cartão'):''} ${esc(x.t.party)}</small></div>
  <div>${date(x.due)}<small class="${x.overdue?'red':''}">${x.status}${x.overdue&&x.paid?' em atraso':''}</small></div>
  <div><b>${money(x.left||x.paid)}</b><small>${x.left?'Em aberto':'Liquidado'}</small></div>
  <div class="row-acts">${btn('edit:'+x.t.id,icon(20)+'<span>Editar</span>','soft edit')}${btn('pay:'+x.id,x.left?(x.income?'Receber':'Pagar'):'Detalhes','soft')}</div></div>`).join('')}</div>`:emptyMsg('Nenhum lançamento neste período.')
@@ -167,7 +190,7 @@ function dashboard(){
  if(parts.length>10)parts=[...parts.slice(0,9),['Demais tipos',sum(parts.slice(9),1)]]
  let colors=['#16ab89','#6485ef','#f6ae49','#f07577','#956cd9','#42adcd','#da739b','#68b450','#ab8562','#758697'],offset=0
  let gradient=parts.map(([,v],i)=>`${colors[i]} ${offset}% ${offset+=100*v/pay}%`).join(',')
- return `<section class="metrics">
+ return equilibriumBox()+`<section class="metrics">
  ${metric('Saldo projetado',money(receive-pay),15)}
  ${metric('A pagar no mês',money(pay),12,'red','1')}
  ${metric('A receber no mês',money(receive),13,'green','7')}
@@ -229,6 +252,7 @@ function landing(){
  const pay=sum(period.filter(out),total),receive=sum(period.filter(income),total)
  const colors={1:'red',7:'green',6:'',3:'gold',2:'',4:'green',5:'gold',8:'',10:'green'}
  return `<header class="top welcome"><h1>Início</h1>${btn('theme',icon(11)+'<span>Tema</span>')}</header>
+ ${equilibriumBox()}
  <button type="button" class="overview" data-a="goto:0">
  <span class="overview-title">${icon(14)}${fmt(month)}<span>Resumo do mês ${icon(17)}</span></span>
  <span class="balance">Saldo projetado<strong>${money(receive-pay)}</strong></span>
@@ -265,13 +289,24 @@ function render(){
  else if(page!==8)main.querySelector('.top').after(status)
 }
 const amount=(k,s,v='0')=>field(k,s,v,'text','required inputmode="decimal"')
-const integer=(k,s,v,max)=>field(k,s,v,'number',`required min="1" max="${max}"`)
+const integer=(k,s,v,max)=>field(k,s,v,'number',`required min="1"${max?` max="${max}"`:''}`)
 const required=(k,s)=>field(k,s,'','text','required')
 const rateLabel=t=>t.mode===modes[4]?money(t.rate)+' fixos':t.mode===modes[0]?t.mode:t.mode+' · '+(t.rate/10000).toLocaleString('pt-BR',{maximumFractionDigits:4})+'%'
+// Todo texto digitado fica em maiúsculas, menos códigos (Pix/boleto) e identificadores técnicos.
+const upperField=el=>(el.type==='text'||el.tagName==='TEXTAREA')&&!['code','client'].includes(el.name)
+const UP=s=>typeof s==='string'?s.toLocaleUpperCase('pt-BR'):s
+function upperAll(data){
+ const at=new Date().toISOString();let n=0
+ const fix=(o,keys)=>{let ch=false;for(const k of keys)if(typeof o[k]==='string'&&o[k]!==UP(o[k])){o[k]=UP(o[k]);ch=true}if(ch){o.updated=at;n++}}
+ for(const e of data.entries)fix(e,['name','party','group','quota'])
+ for(const c of data.cards)fix(c,['name','brand'])
+ for(const a of data.accounts||[])fix(a,['name','bank'])
+ return n
+}
 function modal(title,html,onSave,preview,submit='Salvar'){
  dlg.innerHTML=`<form><header><h2>${title}</h2>${btn('close','← Voltar')}</header>${html}<section id="preview"></section><output></output>${onSave?`<button class="primary">${submit}</button>`:''}</form>`
  let f=$('form')
- const read=()=>Object.fromEntries([...f.elements].filter(el=>el.name&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,el.value]))
+ const read=()=>Object.fromEntries([...f.elements].filter(el=>el.name&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,upperField(el)?el.value.toLocaleUpperCase('pt-BR'):el.value]))
  f.oninput=()=>{try{$('output').textContent='';$('#preview').innerHTML=preview?.(read())||''}catch(e){$('#preview').innerHTML='';fail(e)}}
  f.onsubmit=async e=>{
    e.preventDefault()
@@ -294,7 +329,7 @@ const variableSubs=['Energia elétrica','Água e esgoto','Gás']
 const fixedSubs=['Aluguel','Condomínio','Internet, TV e telefone fixo','Plano de saúde','Academia e esportes','Assinaturas e streaming','Seguro residencial','Seguros (vida e outros)','Filhos (escola, mesada, atividades)','Celular','Serviços domésticos (diarista)']
 // Lista de tipos com grupos; em despesas gerais, casa e pessoais mostra todos e a categoria segue o tipo.
 function subHtml(area,value){
- const opt=x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(x)}</option>`
+ const opt=x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(x==='Cartão de crédito'?'Cartão de crédito (fatura)':x)}</option>`
  if(areas[area])return `<option value="">Escolha o tipo</option>`+areas[area].filter(x=>!hidden.includes(x)||x===value).map(opt).join('')
  const list=subsFor(area)
  return list.length?`<option value="">Escolha o tipo</option>`+list.map(opt).join(''):`<option value="">Sem subdivisão</option>`
@@ -303,7 +338,7 @@ const areaLabels=[['Despesas de Casa','Despesas da casa'],['Despesas Pessoais','
 // Grupo e tipo iniciais a partir da categoria interna (para lançamentos antigos e atalhos).
 function startFor(c,t,sub){
  const s0=t?.sub||sub||''
- if(t?.card||c===cats[8])return [areaOf(s0)||cats[1],s0&&areaOf(s0)?s0:'Cartão de crédito']
+ if(t?.card||c===cats[8])return [areaOf(s0)||cats[1],s0&&areaOf(s0)?s0:'Compras avulsas']
  if(c===cats[2]||c in legacy)return [cats[2],s0||legacy[c]||'']
  if(c==='Financiamentos')return [cats[1],s0||'Financiamentos']
  if(c==='Consórcios')return [cats[1],s0||'Consórcios']
@@ -332,8 +367,9 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
    let t={id,category:v.category,name:v.name.trim(),party:v.party.trim(),issued:v.issued,due:cc?invoice(v.issued,card):v.due,card:cc?v.card:'',value,count,mode:v.mode||modes[0],rate:incoming||v.mode===modes[0]?0:number(v.rate,v.mode===modes[4]?2:4),fine:incoming?0:number(v.fine,4),daily:incoming?0:number(v.daily,4)}
    const s2=v.sub||legacy[v.category]||''
    if(s2)t.sub=s2
+   if(t.sub==='Cartão de crédito'&&!t.card&&v.billCard)t.billCard=v.billCard
+   if(t0?.original)t.original=t0.original
    check(incoming||t.sub,'Escolha o tipo dentro do grupo (casa ou pessoais).')
-   check(t.sub!=='Cartão de crédito'||t.card,'Escolha qual cartão de crédito. Cadastre-o em Cartões de crédito, se ainda não existir.')
    if(t.category===cats[3])Object.assign(t,{group:v.group,quota:v.quota,bid:number(v.bid),awarded:!!v.awarded})
    if(t0){for(const k of ['source','code'])if(t0[k])t[k]=t0[k];t.updated=new Date().toISOString()}
    if(prefill?.code)t.code=prefill.code
@@ -349,10 +385,11 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  ${incoming?'':select('per','O valor informado é',perOptions,d?.per||(t0?'total':defaultPer(initialCat)))}
  ${amount('value',incoming?'Valor R$':'Valor R$',d?cents(d.value):'')}
  ${t0?'':select('repeat','Repetir todo mês?',[['','Não, só este lançamento'],['fixa','Sim, conta fixa (mesmo valor todo mês)'],['variavel','Sim, conta variável (valor muda todo mês)']],repeatDefault(d?.sub||sub))}
- ${t0?'':integer('months','Lançar quantos meses',12,24)}
+ ${t0?'':integer('months','Lançar quantos meses',12)}
  ${field('issued','Emissão / compra',d?.issued||start,'date','required')}${field('due','Primeiro vencimento',d?.due||start,'date','required')}
  ${incoming?'':`${select('card','Pagar no cartão de crédito? (entra na fatura)',[['','Não'],...db.cards.map(c=>[c.id,c.name])],t0?.card||cardId||'')}
- ${integer('count','Parcelas / meses',d?.count||1,360)}${select('mode','Juros',modes,t0?.mode||(page===5?modes[3]:modes[0]))}${amount('rate','Taxa mensal % ou total R$',rateValue)}${amount('fine','Multa única %',t0?pct(t0.fine):'0')}${amount('daily','Mora diária %',t0?pct(t0.daily):'0')}
+ ${select('billCard','Qual cartão é esta fatura?',[['','Escolha'],...db.cards.map(c=>[c.id,c.name])],t0?.billCard||'')}
+ ${integer('count','Parcelas / meses',d?.count||1)}${select('mode','Juros',modes,t0?.mode||(page===5?modes[3]:modes[0]))}${amount('rate','Taxa mensal % ou total R$',rateValue)}${amount('fine','Multa única %',t0?pct(t0.fine):'0')}${amount('daily','Mora diária %',t0?pct(t0.daily):'0')}
  ${field('group','Grupo',t0?.group||'')}${field('quota','Cota',t0?.quota||'')}${amount('bid','Lance R$',t0?.bid?cents(t0.bid):'0')}${field('awarded','Contemplado','sim','checkbox',t0?.awarded?'checked':'')}`}
  </section>${t0?`<p class="danger-zone">${btn('del:'+t0.id,icon(18)+'Excluir lançamento','danger')}</p>`:''}`,v=>{
  let t=build(v),a=schedule(t,db.cards)
@@ -365,7 +402,7 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  if(!t0&&t.code){const dup=db.entries.find(x=>!x.deleted&&x.code===t.code);check(!dup,'Este código já foi lançado: '+(dup?.name||'')+'. Abra o lançamento existente para conferir.')}
  if(!t0&&v.repeat){
    check(t.count===1,'Para repetir todo mês, deixe Parcelas / meses = 1 e escolha quantos meses lançar.')
-   const n=+v.months;check(n>=1&&n<=24,'Escolha de 1 a 24 meses.')
+   const n=+v.months;check(Number.isInteger(n)&&n>=1,'Informe quantos meses lançar.');check(n<=1200,'Quantidade de meses muito alta. Confira o número digitado.')
    const data=structuredClone(db),group=uid(),card=db.cards.find(c=>c.id===t.card)
    for(let i=0;i<n;i++){
      const issued=shift(t.issued,i),due=card?invoice(issued,card):shift(t.due,i)
@@ -400,17 +437,18 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
    const m=$('[name=months]');if(m)m.parentElement.hidden=!rep.value
    const c=$('[name=count]');if(c&&rep.value){c.value='1';c.parentElement.hidden=true}else if(c)c.parentElement.hidden=false
  }
+ const bc=$('[name=billCard]');if(bc){const show=$('[name=sub]')?.value==='Cartão de crédito'&&!$('[name=card]')?.value&&db.cards.length>0;bc.parentElement.hidden=!show;bc.disabled=!show;const cd=$('[name=card]');if(cd&&$('[name=sub]')?.value==='Cartão de crédito'){cd.value='';cd.parentElement.hidden=true;cd.disabled=true}}
  for(let k of ['group','quota','bid','awarded','card','due','rate']){
  let el=$('[name='+k+']')
- if(el)el.disabled=el.parentElement.hidden=k==='card'?!db.cards.length:k==='due'?cc:k==='rate'?v.mode===modes[0]:v.category!==cats[3]
+ if(el)el.disabled=el.parentElement.hidden=k==='card'?(!db.cards.length||$('[name=sub]')?.value==='Cartão de crédito'):k==='due'?cc:k==='rate'?v.mode===modes[0]:v.category!==cats[3]
  }
- if(subEl?.value==='Cartão de crédito'&&!db.cards.length)return 'Cadastre primeiro um cartão na aba Cartões de crédito.'
- if(subEl?.value==='Cartão de crédito'&&!$('[name=card]')?.value)return 'Escolha qual cartão em "Pagar no cartão de crédito?".'
+
  if(!v.value||!v.name)return 'Informe a descrição e o valor para ver a prévia.'
  const b=build({...v,per:$('[name=per]')?.value||v.per,sub:$('[name=sub]')?.value||'Compras avulsas',card:$('[name=card]')?.value||''})
  let a=schedule(b,db.cards).map(x=>settle(x,[]))
- if(rep?.value){const n=+($('[name=months]')?.value||0);return `<p>${rep.value==='fixa'?'Conta fixa':'Conta variável'}: ${n} contas mensais de ${money(b.value)} a partir de ${date(b.due)}${rep.value==='variavel'?'. Os próximos meses entram como estimativa; quando chegar a conta (QR Code, boleto ou extrato), o valor real substitui a estimativa.':''}</p>`}
- return `<p>Total ${money(b.value)} em ${b.count} ${b.count>1?'parcelas':'parcela'} · Parcelas a partir de ${money(Math.min(...a.map(x=>x.amount)))} · Atraso ${money(sum(a,x=>x.fine+x.mora))} · Total hoje <b>${money(sum(a,'left'))}</b></p><details ${b.count<=12?'open':''}><summary>Prévia das parcelas</summary>${a.map(x=>`<p>${x.i} · ${date(x.due)} · ${money(x.left)}<small>Amortização ${money(x.principal)} · Juros ${money(x.interest)} · Saldo principal ${money(x.balance)}</small></p>`).join('')}</details>`
+ const cardNote=b.card?`<p class="note">Compra no cartão ${esc(db.cards.find(c=>c.id===b.card)?.name||'')}: o vencimento segue a fatura, <b>${date(b.due)}</b>. Para lançar a conta da fatura com o vencimento que você escolher, deixe "Pagar no cartão de crédito?" em Não e use o tipo Cartão de crédito (fatura).</p>`:''
+ if(rep?.value){const n=+($('[name=months]')?.value||0);return cardNote+`<p>${rep.value==='fixa'?'Conta fixa':'Conta variável'}: ${n} contas mensais de ${money(b.value)} a partir de ${date(b.due)}${rep.value==='variavel'?'. Os próximos meses entram como estimativa; quando chegar a conta (QR Code, boleto ou extrato), o valor real substitui a estimativa.':''}</p>`}
+ return cardNote+`<p>Total ${money(b.value)} em ${b.count} ${b.count>1?'parcelas':'parcela'} · Parcelas a partir de ${money(Math.min(...a.map(x=>x.amount)))} · Atraso ${money(sum(a,x=>x.fine+x.mora))} · Total hoje <b>${money(sum(a,'left'))}</b></p><details ${b.count<=12?'open':''}><summary>Prévia das parcelas</summary>${a.map(x=>`<p>${x.i} · ${date(x.due)} · ${money(x.left)}<small>Amortização ${money(x.principal)} · Juros ${money(x.interest)} · Saldo principal ${money(x.balance)}</small></p>`).join('')}</details>`
  },t0?'Salvar alterações':'Salvar')
  // Troca de grupo atualiza a lista de tipos na hora (independe do evento de digitação do navegador).
  const areaSel=$('[name=area]'),subSel=$('[name=sub]')
@@ -721,10 +759,10 @@ function salarySim(){
  const payDay=last?+last.pay.slice(8):5
  modal('Simular e prever salário',`<p>Cálculo pela tabela de 2026: INSS progressivo (Portaria MPS/MF nº 13/2026) e IR com a redução da Lei 15.270/2025. O FGTS (8%) é depositado pela empresa e não sai do seu salário.</p>
  <section class="grid">${amount('salary','Salário bruto mensal R$',last?.totals?.salary?cents2(last.totals.salary):'1.740,00')}${amount('commission','Comissão prevista no mês R$','0')}${amount('bonus','Bônus previsto R$','0')}${amount('other','Outros descontos em folha R$ (plano, empréstimo…)',cents2(fixed))}
- ${field('dependents','Dependentes no IR','0','number','min="0" max="20"')}${field('day','Dia do pagamento',String(payDay),'number','min="1" max="28"')}${integer('months','Lançar previsão de quantos meses',12,24)}</section>`,v=>{
+ ${field('dependents','Dependentes no IR','0','number','min="0" max="20"')}${field('day','Dia do pagamento',String(payDay),'number','min="1" max="28"')}${integer('months','Lançar previsão de quantos meses',12)}</section>`,v=>{
    const c=calcPayroll({salary:number(v.salary),commission:number(v.commission),bonus:number(v.bonus),other:number(v.other),dependents:+v.dependents||0})
    check(c.net>0,'Líquido inválido.')
-   const n=+v.months,day=Math.min(28,Math.max(1,+v.day||5)),data=structuredClone(db),group=uid()
+   const n=+v.months;check(Number.isInteger(n)&&n>=1&&n<=1200,"Informe quantos meses lançar.");const day=Math.min(28,Math.max(1,+v.day||5)),data=structuredClone(db),group=uid()
    let start=shift(now()+'-01',1,day)
    const taken=new Set([...(db.payrolls||[]).filter(p=>!p.deleted).map(p=>p.pay.slice(0,7)),...all.filter(x=>x.income&&x.t.recurrence&&x.t.estimate).map(x=>x.due.slice(0,7))])
    let made=0
@@ -740,7 +778,7 @@ function salarySim(){
  },'Lançar previsão')
 }
 // ---------- Fechamento do mês e conciliação bancária ----------
-const kinds={pendente:'Pendente',ignorar:'Ignorado',despesa:'Nova despesa',receita:'Nova entrada',conciliado:'Conciliado com conta do sistema',vinculado:'Vinculado a baixa existente',fatura:'Pagamento de fatura',transferência:'Transferência entre contas',compra:'Compra no cartão'}
+const kinds={parte:'Detalhe da fatura do cartão',pendente:'Pendente',ignorar:'Ignorado',despesa:'Nova despesa',receita:'Nova entrada',conciliado:'Conciliado com conta do sistema',vinculado:'Vinculado a baixa existente',fatura:'Pagamento de fatura',transferência:'Transferência entre contas',compra:'Compra no cartão'}
 const signed=v=>`<b class="${v<0?'red':v>0?'green':''}">${money(v)}</b>`
 function closingPage(){
  const list=balances(db,everything,month),isClosed=closed(db,month)
@@ -792,7 +830,7 @@ function recurForm(){
  <label class="sub-pick">Tipo${subSelect('s_'+i,c.credit,!!c.card,c.sub)}</label>
  <label>${c.fixed?'Valor':'Valor estimado'} R$<input name="v_${i}" value="${cents(c.value)}" inputmode="decimal"></label>
  <label>Dia do vencimento<input name="d_${i}" type="number" min="1" max="31" value="${c.day}"></label>
- <label>Lançar quantos meses<input name="m_${i}" type="number" min="1" max="24" value="6"></label>
+ <label>Lançar quantos meses<input name="m_${i}" type="number" min="1" value="6"></label>
  <small>Primeira em ${date(c.start)}</small>`}</div>`).join('')}</div>`,v=>{
    const picked=list.map((c,i)=>[c,i]).filter(([c,i])=>v['r_'+i]&&!c.existing)
    check(picked.length,'Marque pelo menos uma recorrência.')
@@ -836,7 +874,7 @@ function reviewRows(acc,items){
 function toggleSubs(){
  for(const el of dlg.querySelectorAll('.tx')){
    const a=el.querySelector('[name^=a_]').value
-   el.querySelector('.sub-pick').hidden=!['despesa','receita','compra'].includes(a)
+   el.querySelector('.sub-pick').hidden=!['despesa','receita','compra'].includes(a)&&!a.startsWith('parte:')
  }
 }
 function importOfx(accountId){
@@ -1044,4 +1082,5 @@ window.addEventListener('storage',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
 setInterval(()=>{if(!document.hidden)sync()},15000)
 render()
+try{const copy=structuredClone(db);if(!invalidLocal&&upperAll(copy))save(copy,'Textos convertidos para maiúsculas',copy.id)}catch(e){console.warn(e)}
 if(drive.hosted())sync()

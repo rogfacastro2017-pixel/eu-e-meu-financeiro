@@ -122,3 +122,32 @@ test('pagamento com atraso: diferença vira juros/multa',()=>{
  apply(d,acc.id,[{x,choice:s.value}])
  const r=rows(d)[0];assert.equal(r.left,0);assert.equal(r.extraPaid,2500)
 })
+test('fatura lançada como conta e detalhada pelo OFX do cartão (antes de pagar)',()=>{
+ const {d,acc}=base(),card={id:uid(),name:'NUBANK',brand:'MASTER',limit:900000,close:9,day:16};d.cards.push(card)
+ const cacc={id:uid(),name:'NUBANK',kind:'cartão',card:card.id};d.accounts.push(cacc)
+ const bill=entry({category:'Despesas Pessoais',sub:'Cartão de crédito',name:'FATURA NUBANK',billCard:card.id,issued:'2026-12-01',due:'2026-12-16',value:125040});d.entries.push(bill)
+ const c1={fitid:'n1',date:'2026-11-20',amount:-10000,memo:'DROGARIA SAO PAULO'},c2={fitid:'n2',date:'2026-11-25',amount:-30000,memo:'SUPERMERCADO EXTRA'}
+ const s1=suggest(d,rows(d),cacc.id,c1);assert.equal(s1.value,'parte:'+bill.id)
+ apply(d,cacc.id,[{x:c1,choice:s1.value,sub:'Farmácia e medicamentos'},{x:c2,choice:'parte:'+bill.id,sub:'Supermercado'}])
+ const all=rows(d).filter(r=>!r.deleted)
+ assert.equal(all.reduce((s,r)=>s+r.amount,0),125040,'total continua o da fatura')
+ assert.equal(all.find(r=>r.t.id===bill.id).amount,85040)
+ const f={fitid:'b',date:'2026-12-16',amount:-125040,memo:'PAGTO FATURA NUBANK'}
+ const s2=suggest(d,rows(d),acc.id,f);assert.equal(s2.value,'faturatotal:'+bill.id)
+ apply(d,acc.id,[{x:f,choice:s2.value}])
+ assert.ok(rows(d).filter(r=>!r.deleted).every(r=>r.left===0))
+ assert.equal(balances(d,rows(d),'2026-12')[0].system,100000-125040)
+})
+test('fatura já paga e detalhada depois: itens entram pagos e o saldo não muda',()=>{
+ const {d,acc}=base(),card={id:uid(),name:'NUBANK',brand:'MASTER',limit:900000,close:9,day:16};d.cards.push(card)
+ const cacc={id:uid(),name:'NUBANK',kind:'cartão',card:card.id};d.accounts.push(cacc)
+ const bill=entry({category:'Despesas Pessoais',sub:'Cartão de crédito',name:'FATURA NUBANK',billCard:card.id,issued:'2026-12-01',due:'2026-12-16',value:50000});d.entries.push(bill)
+ const f={fitid:'b',date:'2026-12-16',amount:-50000,memo:'PAGTO FATURA NUBANK'}
+ apply(d,acc.id,[{x:f,choice:'conciliar:'+bill.id+'/1'}])
+ const before=balances(d,rows(d),'2026-12')[0].system
+ const c1={fitid:'n1',date:'2026-11-20',amount:-20000,memo:'POSTO IPIRANGA'}
+ apply(d,cacc.id,[{x:c1,choice:'parte:'+bill.id,sub:'Combustível'}])
+ const all=rows(d).filter(r=>!r.deleted)
+ assert.ok(all.every(r=>r.left===0));assert.equal(all.reduce((s,r)=>s+r.amount,0),50000)
+ assert.equal(balances(d,rows(d),'2026-12')[0].system,before)
+})

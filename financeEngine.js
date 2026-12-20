@@ -34,7 +34,7 @@ const label=x=>typeof x==='string'&&x.length<=120
 export function schedule(t,cards=[]){
  let card=cards.find(c=>c.id===t.card)
  check(label(t.name)&&t.name.trim()&&label(t.party)&&valid(t.issued)&&valid(t.due)&&t.due>=t.issued,'Confira descrição, emissão e vencimento.')
- check(int(t.value,1e11,1)&&int(t.count,360,1)&&t.count<=t.value,'Informe valor positivo e 1 a 360 parcelas de pelo menos um centavo.')
+ check(int(t.value,1e11,1)&&int(t.count,1200,1)&&t.count<=t.value,'Informe valor positivo e parcelas de pelo menos um centavo.')
  check([...categories,...incomes].includes(t.category)&&modes.includes(t.mode))
  check(t.sub===undefined||label(t.sub),'Confira o tipo de gasto.')
  check(t.deleted===undefined||typeof t.deleted==='boolean')

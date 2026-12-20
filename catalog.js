@@ -22,7 +22,7 @@ export const areas={
  ]
 }
 // Tipos que mudam o comportamento do lançamento (fatura, juros, consórcio).
-export const special={'Cartão de crédito':'Cartão de Crédito','Parcelas do carro':'Financiamentos','Financiamentos':'Financiamentos','Empréstimos pessoais':'Financiamentos','Consórcios':'Consórcios'}
+export const special={'Parcelas do carro':'Financiamentos','Financiamentos':'Financiamentos','Empréstimos pessoais':'Financiamentos','Consórcios':'Consórcios'}
 export const hidden=['Fatura de cartão não detalhada','Compromissos avulsos']
 export const incomeSubs={
  'Salário':['Salário','Adiantamento','13º salário','Férias'],
@@ -48,7 +48,7 @@ export function areaOfEntry(t){
 }
 // Categoria interna a partir do grupo, do tipo e do cartão escolhido.
 export function categoryFor(area,sub,card){
- if(card||sub==='Cartão de crédito')return 'Cartão de Crédito'
+ if(card)return 'Cartão de Crédito'
  if(special[sub])return special[sub]
  return area
 }
