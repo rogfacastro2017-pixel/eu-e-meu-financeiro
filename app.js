@@ -1,15 +1,15 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220q'
-import * as drive from './driveSync.js?v=20261220q'
-import * as receipts from './receipts.js?v=20261220q'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220q'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220q'
-import * as ofx from './ofx.js?v=20261220q'
-import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220q'
-import {decode} from './codes.js?v=20261220q'
-import {lendModes,lendParcels,lendStatus,checkLend,whats,foldName,nextCode,codeTxt,findPerson,linkPeople} from './lends.js?v=20261220q'
-import * as scanner from './scanner.js?v=20261220q'
-import {buildPdf,download as downloadPdf} from './report.js?v=20261220q'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220q'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220r'
+import * as drive from './driveSync.js?v=20261220r'
+import * as receipts from './receipts.js?v=20261220r'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220r'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220r'
+import * as ofx from './ofx.js?v=20261220r'
+import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220r'
+import {decode} from './codes.js?v=20261220r'
+import {lendModes,lendParcels,lendStatus,checkLend,whats,foldName,nextCode,codeTxt,findPerson,linkPeople} from './lends.js?v=20261220r'
+import * as scanner from './scanner.js?v=20261220r'
+import {buildPdf,download as downloadPdf} from './report.js?v=20261220r'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220r'
 const dlg=document.querySelector("dialog"),$=s=>(dlg.open&&dlg.querySelector(s))||document.querySelector(s),main=document.querySelector("main")
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -228,11 +228,20 @@ function ledger(){
  ${select('category','Categoria',[['','Todas'],...options],filter.category)}${subs.length?select('sub','Tipo',[['','Todos'],...subs],filter.sub):''}${field('due','Vencimento',filter.due,'date')}</section>${list(shown)}</article>`
 }
 function cards(){
- return btn('card','+ Cadastrar cartão')+(db.cards.length?db.cards.map(c=>{
- let a=all.filter(x=>x.t.card===c.id),bill=a.filter(x=>x.due.startsWith(month))
+ const live=all.filter(x=>!x.deleted)
+ const orphan=live.filter(x=>x.t.sub==='Cartão de crédito'&&!x.t.card&&!x.t.billCard&&!x.income)
+ return btn('card','+ Cadastrar cartão')+(orphan.length?`<article class="note warn"><b>${orphan.length} fatura(s) sem cartão vinculado.</b> Toque para escolher o cartão de cada uma:${list(orphan)}</article>`:'')+(db.cards.length?db.cards.map(c=>{
+ const buys=live.filter(x=>x.t.card===c.id)                       // compras feitas no cartão
+ const bills=live.filter(x=>x.t.billCard===c.id&&!x.t.card)         // faturas lançadas deste cartão
+ const parts=live.filter(x=>x.t.bill&&bills.some(b=>b.t.id===x.t.bill)) // compras detalhadas pelo OFX dentro da fatura
+ const inMonth=x=>x.due.startsWith(month)
+ const mb=[...bills,...parts,...buys].filter(inMonth).sort((a,b)=>a.due.localeCompare(b.due))
+ const usedLimit=sum(buys,'base')+sum(bills,'left')+sum(parts,'left')
+ const next=bills.filter(x=>x.left&&x.due>=today()).sort((a,b)=>a.due.localeCompare(b.due))[0]
  return `<article><header><h2>${icon(6)}${esc(c.name)} · ${esc(c.brand)}</h2>${btn('cardedit:'+c.id,icon(20)+'<span>Editar</span>','soft edit')}${btn('buy:'+c.id,'+ Compra','soft')}</header>
- ${c.bank?`<small>Banco emissor: ${esc((c.bankCode?c.bankCode+' · ':'')+c.bank)}</small><br>`:`<small class="red">Sem banco emissor · ${btn('cardedit:'+c.id,'informar agora','link')}</small><br>`}Fecha dia ${c.close} · Vence dia ${c.day}<p>Disponível <b>${money(c.limit-sum(a,'base'))}</b> de ${money(c.limit)}</p>
- Fatura ${money(sum(bill,total))} · A pagar ${money(sum(bill,'left'))}${list(bill)}</article>`
+ ${c.bank?`<small>Banco emissor: ${esc((c.bankCode?c.bankCode+' · ':'')+c.bank)}</small><br>`:`<small class="red">Sem banco emissor · ${btn('cardedit:'+c.id,'informar agora','link')}</small><br>`}Fecha dia ${c.close} · Vence dia ${c.day}<p>Disponível <b>${money(c.limit-usedLimit)}</b> de ${money(c.limit)}</p>
+ Fatura de ${fmt(month)}: ${money(sum(mb,total))} · A pagar ${money(sum(mb,'left'))}${next&&!inMonth(next)?` · próxima ${date(next.due)} ${money(next.left)}`:''}
+ ${bills.length?`<small class="muted">${bills.length} fatura(s) lançada(s) neste cartão</small>`:''}${list(mb)}</article>`
  }).join(''):emptyMsg('Cadastre um cartão para lançar compras.'))
 }
 function driveControls(){
@@ -281,6 +290,7 @@ document.addEventListener('keydown',e=>{
  }
 })
 function render(){
+ try{setTimeout(saveView,0)}catch{}
  everything=rows(db);all=everything.filter(x=>!x.deleted)
  const wasOpen=$('#menu-toggle')?.getAttribute('aria-expanded')==='true'
  $('aside').innerHTML=`<button type="button" class="brand" data-a="page:9" aria-label="Eu e Meu Financeiro · Início"><i>${icon(15)}</i>Eu e Meu<br>Financeiro</button>
@@ -320,6 +330,7 @@ function modal(title,html,onSave,preview,submit='Salvar'){
  const read=()=>Object.fromEntries([...f.elements].filter(el=>el.name&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,upperField(el)?el.value.toLocaleUpperCase('pt-BR'):el.value]))
  moneyMask(f)
  wireCombos(f)
+ draftStart(f)
  const folds=foldFields(f)
  f.oninput=()=>{try{$('output').textContent='';$('#preview').innerHTML=preview?.(read())||''}catch(e){$('#preview').innerHTML='';fail(e)}finally{folds()}}
  f.onsubmit=async e=>{
@@ -1161,12 +1172,13 @@ main.onchange=async e=>{
  else if(page!==8){filter[e.target.name]=e.target.value;render()}
  }catch(err){fail(err)}
 }
-let busy=false
+let busy=false,lastAction=''
 dlg.addEventListener('close',()=>scanner.stop())
 document.onclick=async e=>{
  let button=e.target.closest('[data-a]')
  if(!button||busy)return
  let [a,k]=button.dataset.a.split(':')
+ lastAction=button.dataset.a
  try{
  switch(a){
  case 'menu':return menu(button.getAttribute('aria-expanded')!=='true')
@@ -1271,9 +1283,6 @@ window.addEventListener('storage',e=>{
 })
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
 setInterval(()=>{if(!document.hidden)sync()},15000)
-render()
-try{const copy=structuredClone(db);if(!invalidLocal&&upperAll(copy))save(copy,'Ajuste automático: maiúsculas e cadastros',copy.id)}catch(e){console.warn(e)}
-if(drive.hosted())sync()
 
 // ---------- Emprestei: dinheiro emprestado a terceiros ----------
 // Não entra no saldo projetado nem no ponto de equilíbrio: é crédito a receber, com risco de inadimplência.
@@ -1644,4 +1653,51 @@ function applyProfile(v){
    if(cardOn||cnt<=1){const l=lab('due');if(l){l.hidden=true;l.classList.add('by-profile')}}
    if(!cardOn&&cnt<=1)due.value=iss.value
  }
+}
+
+// ---------- Ao atualizar a página: volta para a mesma tela e o mesmo formulário ----------
+const viewKey=key+'.view',draftKey=key+'.draft'
+const reopenable=/^(new|edit|pay|income|card|cardedit|account|lend|lendedit|lendpay|personedit|report|ofx|buy|scan|salary)/
+function saveView(){try{sessionStorage.setItem(viewKey,JSON.stringify({page,month,filter,days,y:window.scrollY}))}catch{}}
+function draftStart(f){
+ const act=lastAction;lastAction=''
+ try{sessionStorage.removeItem(draftKey)}catch{}
+ if(!act||!reopenable.test(act))return
+ const store=()=>{try{sessionStorage.setItem(draftKey,JSON.stringify({act,page,values:Object.fromEntries([...f.elements].filter(e=>e.name&&e.type!=='file'&&e.type!=='password').map(e=>[e.name,e.type==='checkbox'?e.checked:e.value]))}))}catch{}}
+ store();f.addEventListener('input',store);f.addEventListener('change',store)
+}
+dlg.addEventListener('close',()=>{try{sessionStorage.removeItem(draftKey)}catch{}})
+function restoreDraft(){
+ let d;try{d=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
+ if(!d?.act)return
+ const fake={dataset:{a:d.act},getAttribute:()=>null}
+ document.onclick({target:{closest:()=>fake}})
+ setTimeout(()=>{
+   const f=dlg.open&&dlg.querySelector('form');if(!f)return
+   for(const el of [...f.elements]){
+     if(!el.name||!(el.name in d.values)||el.type==='file')continue
+     const v=d.values[el.name]
+     if(el.type==='checkbox'){if(el.checked!==v)el.checked=v}
+     else if(el.value!==v){el.value=v;if(el.tagName==='SELECT'){el.dispatchEvent(new Event('change',{bubbles:true}))}}
+     f.dispatchEvent(new Event('input'))
+   }
+   // segunda passada: campos que só aparecem depois de escolher grupo/tipo
+   for(const el of [...f.elements]){const v=d.values[el.name];if(!(el.name in d.values)||el.type==='checkbox'||el.type==='file'||el.value===v)continue;if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v))continue;el.value=v}
+   f.dispatchEvent(new Event('input'))
+   toast('Voltamos para onde você estava, com o que já tinha preenchido.','',4000)
+ },60)
+}
+// inicialização (no fim do arquivo, para todas as telas já estarem prontas)
+{
+ let restored=false
+ try{
+   const v=JSON.parse(sessionStorage.getItem(viewKey)||'null')
+   if(v&&Number.isInteger(v.page)&&v.page>=0&&v.page<=13&&page===startPage){page=v.page;if(/^\d{4}-\d{2}$/.test(v.month))month=v.month;if(v.filter&&typeof v.filter==='object')filter=v.filter;if(v.days)days=v.days;restored=true;var scrollY0=v.y||0}
+ }catch{}
+ render()
+ if(restored&&scrollY0)setTimeout(()=>window.scrollTo(0,scrollY0),50)
+ try{const copy=structuredClone(db);if(!invalidLocal&&upperAll(copy))save(copy,'Ajuste automático: maiúsculas e cadastros',copy.id)}catch(e){console.warn(e)}
+ if(drive.hosted())sync()
+ restoreDraft()
+ addEventListener('pagehide',saveView);addEventListener('scroll',()=>{clearTimeout(window.__sv);window.__sv=setTimeout(saveView,300)},{passive:true})
 }

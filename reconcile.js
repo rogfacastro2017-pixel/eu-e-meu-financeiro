@@ -1,8 +1,8 @@
 // Conciliação bancária: sugestões para cada movimento do extrato, aplicação sem duplicidade
 // e saldos por conta para o fechamento do mês.
-import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220q'
-import {lendStatus} from './lends.js?v=20261220q'
-import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220q'
+import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220r'
+import {lendStatus} from './lends.js?v=20261220r'
+import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220r'
 
 const daysBetween=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/86400000
 const nowIso=()=>new Date().toISOString()
