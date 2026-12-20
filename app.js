@@ -1,12 +1,12 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js'
-import * as drive from './driveSync.js?v=3'
-import * as receipts from './receipts.js?v=1'
-import {synchronizer,hasRecords} from './autoSync.js?v=2'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf} from './catalog.js?v=1'
-import * as ofx from './ofx.js?v=1'
-import {decode} from './codes.js?v=1'
-import * as scanner from './scanner.js?v=1'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd} from './reconcile.js?v=1'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220e'
+import * as drive from './driveSync.js?v=20261220e'
+import * as receipts from './receipts.js?v=20261220e'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220e'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220e'
+import * as ofx from './ofx.js?v=20261220e'
+import {decode} from './codes.js?v=20261220e'
+import * as scanner from './scanner.js?v=20261220e'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize} from './reconcile.js?v=20261220e'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -17,7 +17,7 @@ let restoring=false,resumeBlocked=false,manualLogin=false
 try{
  const view=drive.finishResume()
  if(view){
-   if(Number.isInteger(view.page)&&view.page>=0&&view.page<=10)page=view.page
+   if(Number.isInteger(view.page)&&view.page>=0&&view.page<=11)page=view.page
    if(/^\d{4}-\d{2}$/.test(view.month))month=view.month
  }
 }catch{resumeBlocked=true;syncLabel='Reconecte ao Google para confirmar sua conta.'}
@@ -112,7 +112,7 @@ function save(data,action,target){
  else toast('Salvo neste navegador')
  sync()
 }
-const titles=['Resumo do mês','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive','Início','Fechamento do mês']
+const titles=['Resumo do mês','Despesas a pagar','Despesas pessoais','Despesas de casa','Consórcios','Financiamentos','Cartões de crédito','Valores a receber','Dados e Google Drive','Início','Fechamento do mês','Juros e multas']
 const paths=[
 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
 'M5 3h14v18l-4-2-3 2-3-2-4 2z M9 8h6M9 12h4',
@@ -137,18 +137,18 @@ const select=(k,s,a,v)=>`<label>${s}<select name="${k}">${a.map(x=>{
  return `<option value="${esc(value)}" ${value==v?'selected':''}>${esc(name)}</option>`
 }).join('')}</select></label>`
 const emptyMsg=s=>`<p class="empty">${s}</p>`
-function metric(name,value,i,color=''){
- return `<article><small><i class="${color}">${icon(i)}</i>${name}</small><strong>${value}</strong></article>`
+function metric(name,value,i,color='',go=''){
+ return go?`<button type="button" class="metric-link" data-a="goto:${go}"><article><small><i class="${color}">${icon(i)}</i>${name}</small><strong>${value}</strong></article></button>`:`<article><small><i class="${color}">${icon(i)}</i>${name}</small><strong>${value}</strong></article>`
 }
 const monthly=(m=month)=>all.filter(x=>x.due.startsWith(m))
 const income=x=>x.income,out=x=>!x.income,total=x=>x.left+x.paid
 function list(a){
- return a.length?`<div class="list">${a.map(x=>`<div class="row">
+ return a.length?`<div class="list">${a.map(x=>`<div class="row" data-a="pay:${x.id}" role="button" tabindex="0">
  <i class="${x.income?'green':''}">${icon(x.income?13:x.t.card?6:1)}</i>
- <div><b>${esc(x.t.name)} ${x.t.count>1?`· ${x.i}/${x.t.count}`:''}</b><small>${esc(x.t.sub||x.t.category)}${x.t.card?' · '+esc(db.cards.find(c=>c.id===x.t.card)?.name||'cartão'):''} ${esc(x.t.party)}</small></div>
+ <div><b>${esc(x.t.name)} ${x.t.count>1?`· ${x.i}/${x.t.count}`:''}</b><small>${esc(x.t.sub||x.t.category)}${x.t.estimate&&x.left?' · <span class="gold">valor estimado</span>':''}${x.t.card?' · '+esc(db.cards.find(c=>c.id===x.t.card)?.name||'cartão'):''} ${esc(x.t.party)}</small></div>
  <div>${date(x.due)}<small class="${x.overdue?'red':''}">${x.status}${x.overdue&&x.paid?' em atraso':''}</small></div>
  <div><b>${money(x.left||x.paid)}</b><small>${x.left?'Em aberto':'Liquidado'}</small></div>
- ${btn('pay:'+x.id,x.left?(x.income?'Receber':'Pagar'):'Detalhes','soft')}</div>`).join('')}</div>`:emptyMsg('Nenhum lançamento neste período.')
+ <div class="row-acts">${btn('edit:'+x.t.id,icon(20)+'<span>Editar</span>','soft edit')}${btn('pay:'+x.id,x.left?(x.income?'Receber':'Pagar'):'Detalhes','soft')}</div></div>`).join('')}</div>`:emptyMsg('Nenhum lançamento neste período.')
 }
 function dashboard(){
  const a=monthly(),exp=a.filter(out),inc=a.filter(income),pay=sum(exp,total),receive=sum(inc,total)
@@ -168,18 +168,19 @@ function dashboard(){
  let gradient=parts.map(([,v],i)=>`${colors[i]} ${offset}% ${offset+=100*v/pay}%`).join(',')
  return `<section class="metrics">
  ${metric('Saldo projetado',money(receive-pay),15)}
- ${metric('A pagar no mês',money(pay),12,'red')}
- ${metric('A receber no mês',money(receive),13,'green')}
- ${metric('Falta para quitar o mês',money(Math.max(0,pay-receive)),1,'gold')}
- ${metric('Juros médios ponderados',rate,5)}
- ${metric('Média recebida · 6 meses',money(Math.round(sum(receipts,'value')/6)),7,'green')}</section>
+ ${metric('A pagar no mês',money(pay),12,'red','1')}
+ ${metric('A receber no mês',money(receive),13,'green','7')}
+ ${metric('Falta para quitar o mês',money(Math.max(0,pay-receive)),1,'gold','1:status=Aberta')}
+ ${metric('Juros e multas pagos no mês',money(sum(a,x=>x.feesPaid+x.extraPaid)),5,'red','11')}
+ ${metric('Média recebida · 6 meses',money(Math.round(sum(receipts,'value')/6)),7,'green','7:range=Tudo')}</section>
+ <p class="hint">Juros médios dos financiamentos: ${rate}. Toque em qualquer valor para ver a origem.</p>
  <details><summary>Como interpretar os valores</summary>Totais por vencimento, incluindo baixas e encargos. O saldo considera todas as entradas previstas e realizadas do mês, sem caixa inicial. Em aberto ${money(sum(exp,'left'))}. Juros mensais ponderados pelo principal amortizado, sem taxas fixas. Média por data de recebimento, incluindo meses zerados e o mês selecionado.</details>
  <article><header><h2>${icon(10)}Central de alertas</h2>${select('days','',[3,7,15].map(n=>[n,'Próximos '+n+' dias']),days)}</header>
- <div class="groups">${groups.map((g,i)=>`<div class="${['red','gold','green'][i]}">${['Vencidas','Vencem hoje','A vencer'][i]} (${g.length}) <b>${money(sum(g,'left'))}</b></div>`).join('')}</div>
+ <div class="groups">${groups.map((g,i)=>`<button type="button" data-a="goto:1:${['status=Vencida','due='+d,'range=Tudo'][i]}" class="${['red','gold','green'][i]}">${['Vencidas','Vencem hoje','A vencer'][i]} (${g.length}) <b>${money(sum(g,'left'))}</b></button>`).join('')}</div>
  ${alerts.length?list(alerts):emptyMsg('Tudo em dia. Nenhuma conta pendente nessa janela.')}</article>
- <section class="charts"><article><h2>Despesas por tipo</h2><div class="pie"><div style="background:${pay?'conic-gradient('+gradient+')':'var(--line)'}"></div><section>${parts.map(([c,v],i)=>`<small><em style="background:${colors[i]}"></em>${c} <b>${money(v)}</b></small>`).join('')||'Sem despesas'}</section></div></article>
+ <section class="charts"><article><h2>Despesas por tipo</h2><div class="pie"><div style="background:${pay?'conic-gradient('+gradient+')':'var(--line)'}"></div><section>${parts.map(([c,v],i)=>c==='Demais tipos'?`<small><em style="background:${colors[i]}"></em>${c} <b>${money(v)}</b></small>`:`<button type="button" class="legend" data-a="goto:1:sub=${encodeURIComponent(c)}"><em style="background:${colors[i]}"></em>${esc(c)} <b>${money(v)}</b></button>`).join('')||'Sem despesas'}</section></div></article>
  <article><h2>Evolução mensal</h2><small><em></em>Entradas <em class="blue"></em>Despesas</small>
- <div class="bars">${bars.map(([a,b],i)=>`<div title="${money(a)} / ${money(b)}"><span style="height:${100*a/max}%"></span><span class="blue" style="height:${100*b/max}%"></span><small>${fmt(months[i],true)}</small></div>`).join('')}</div></article></section>`
+ <div class="bars">${bars.map(([a,b],i)=>`<div title="${money(a)} / ${money(b)}" data-a="gomonth:${months[i]}" role="button" tabindex="0"><span style="height:${100*a/max}%"></span><span class="blue" style="height:${100*b/max}%"></span><small>${fmt(months[i],true)}</small></div>`).join('')}</div></article></section>`
 }
 
 const home=cats.slice(5,8)
@@ -191,7 +192,7 @@ function ledger(){
  const subs=[...new Set(subset.map(x=>x.t.sub||legacy[x.t.category]).filter(Boolean))].sort()
  let shown=subset.filter(x=>(filter.range==='Tudo'||x.due.startsWith(month))&&(!filter.category||x.t.category===filter.category)&&(!filter.sub||(x.t.sub||legacy[x.t.category])===filter.sub)&&(!filter.status||x.status===filter.status||filter.status==='Vencida'&&x.overdue)&&(!filter.due||filter.due===x.due))
  let contracts=[...new Set(subset.map(x=>x.t))]
- return (page===3?`<header class="shortcuts">${homeShortcuts.map(c=>btn('newsub:'+c,'+ '+c,'soft')).join('')}</header>`:page===2?`<header class="shortcuts">${['Farmácia e medicamentos','Restaurantes e lanches','Combustível','Transporte por aplicativo','Vestuário e calçados'].map(c=>btn('newsub:'+c,'+ '+c,'soft')).join('')}</header>`:'')+
+ return ''+
  ([4,5].includes(page)?contracts.map(t=>{
  let a=subset.filter(x=>x.t===t),n=a.filter(x=>!x.left).length
  return `<article><h2>${esc(t.name)}</h2>${n} pagas · ${a.length-n} restantes · Saldo com encargos ${money(sum(a,'left'))}
@@ -227,14 +228,14 @@ function landing(){
  const pay=sum(period.filter(out),total),receive=sum(period.filter(income),total)
  const colors={1:'red',7:'green',6:'',3:'gold',2:'',4:'green',5:'gold',8:'',10:'green'}
  return `<header class="top welcome"><h1>Início</h1>${btn('theme',icon(11)+'<span>Tema</span>')}</header>
- <button type="button" class="overview" data-a="page:0">
+ <button type="button" class="overview" data-a="goto:0">
  <span class="overview-title">${icon(14)}${fmt(month)}<span>Resumo do mês ${icon(17)}</span></span>
  <span class="balance">Saldo projetado<strong>${money(receive-pay)}</strong></span>
  <span class="totals"><span>Entradas<b>${money(receive)}</b></span><span>Despesas<b>${money(pay)}</b></span></span>
  </button>
  <div class="quick">${btn('register',icon(1)+'Registrar pagamento','primary')}${btn('scan',icon(0)+'Lançamento genérico · boleto ou Pix','primary')}${btn('new',icon(12)+'Nova despesa','soft')}${btn('income',icon(13)+'Nova entrada','soft')}</div>
  <h2 class="modules-title">Módulos</h2><section class="modules" aria-label="Módulos financeiros">
- ${[1,7,6,3,2,10,5,4,8].map(i=>btn('page:'+i,`<i class="${colors[i]}">${icon(i===10?19:i)}</i><span>${titles[i]}</span>${icon(17)}`)).join('')}</section>`
+ ${[1,7,6,3,2,10,11,5,4,8].map(i=>btn('goto:'+i,`<i class="${colors[i]||'red'}">${icon(i===10?19:i===11?5:i)}</i><span>${titles[i]}</span>${icon(17)}`)).join('')}</section>`
 }
 function menu(open){
  const toggle=$('#menu-toggle')
@@ -251,11 +252,11 @@ function render(){
  const wasOpen=$('#menu-toggle')?.getAttribute('aria-expanded')==='true'
  $('aside').innerHTML=`<button type="button" class="brand" data-a="page:9" aria-label="Eu e Meu Financeiro · Início"><i>${icon(15)}</i>Eu e Meu<br>Financeiro</button>
  <button type="button" id="menu-toggle" aria-controls="sections" data-a="menu"></button>
- <nav id="sections" aria-label="Navegação principal">${[9,0,1,2,3,4,5,6,7,10,8].map(i=>btn('page:'+i,icon(i===9?3:i===10?19:i)+titles[i],page===i?'active':'')).join('')}</nav><small>● &nbsp; Base local · v${db.revision}</small>`
+ <nav id="sections" aria-label="Navegação principal">${[9,0,1,2,3,4,5,6,7,10,11,8].map(i=>btn('page:'+i,icon(i===9?3:i===10?19:i===11?5:i)+titles[i],page===i?'active':'')).join('')}</nav><small>● &nbsp; Base local · v${db.revision}</small>`
  menu(wasOpen)
  $('nav .active').setAttribute('aria-current','page')
- main.innerHTML=page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
- (page===0?dashboard():page===6?cards():page===8?dataPage():page===10?closingPage():ledger())
+ main.innerHTML=(trail.length?`<p class="backbar">${btn('back','← Voltar para '+esc(titles[trail.at(-1).page]),'soft')}</p>`:'')+(page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
+ (page===0?dashboard():page===6?cards():page===8?dataPage():page===10?closingPage():page===11?feesPage():ledger()))
  const status=document.createElement('button')
  status.id='drive-state';status.dataset.a='page:8';status.textContent=syncLabel
  status.style.cssText='white-space:normal;overflow-wrap:anywhere;margin-bottom:12px;max-width:100%;font-size:12px'
@@ -267,7 +268,7 @@ const integer=(k,s,v,max)=>field(k,s,v,'number',`required min="1" max="${max}"`)
 const required=(k,s)=>field(k,s,'','text','required')
 const rateLabel=t=>t.mode===modes[4]?money(t.rate)+' fixos':t.mode===modes[0]?t.mode:t.mode+' · '+(t.rate/10000).toLocaleString('pt-BR',{maximumFractionDigits:4})+'%'
 function modal(title,html,onSave,preview,submit='Salvar'){
- dlg.innerHTML=`<form><header><h2>${title}</h2>${btn('close','Fechar ×')}</header>${html}<section id="preview"></section><output></output>${onSave?`<button class="primary">${submit}</button>`:''}</form>`
+ dlg.innerHTML=`<form><header><h2>${title}</h2>${btn('close','← Voltar')}</header>${html}<section id="preview"></section><output></output>${onSave?`<button class="primary">${submit}</button>`:''}</form>`
  let f=$('form')
  const read=()=>Object.fromEntries([...f.elements].filter(el=>el.name&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,el.value]))
  f.oninput=()=>{try{$('output').textContent='';$('#preview').innerHTML=preview?.(read())||''}catch(e){$('#preview').innerHTML='';fail(e)}}
@@ -287,11 +288,27 @@ function newCard(){
  modal('Novo cartão',`<section class="grid">${required('name','Nome')}${required('brand','Bandeira')}${amount('limit','Limite R$','')}${integer('close','Fechamento',20,31)}${integer('day','Vencimento',27,31)}</section>`,v=>add('cards',{...v,id:uid(),limit:number(v.limit),day:+v.day,close:+v.close},'Cartão cadastrado'))
 }
 const perOptions=[['parcela','Valor de cada parcela / mês'],['total','Valor total (dividido nas parcelas)']]
-const subOptions=(category)=>{
- const list=subsFor(category)
- if(category===cats[8])return [['','Escolha o tipo de gasto'],...Object.entries(areas).flatMap(([a,l])=>l.filter(x=>list.includes(x)).map(x=>[x,x+' · '+a.replace('Despesas ','')]))]
- return list.length?[['','Escolha o tipo'],...list]:[['','Sem subdivisão']]
+const generalCats=[cats[0],cats[1],cats[2]]
+const variableSubs=['Energia elétrica','Água e esgoto','Gás']
+const fixedSubs=['Aluguel','Condomínio','Internet, TV e telefone fixo','Plano de saúde','Academia e esportes','Assinaturas e streaming','Seguro residencial','Seguros (vida e outros)','Filhos (escola, mesada, atividades)','Celular','Serviços domésticos (diarista)']
+// Lista de tipos com grupos; em despesas gerais, casa e pessoais mostra todos e a categoria segue o tipo.
+function subHtml(area,value){
+ const opt=x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(x)}</option>`
+ if(areas[area])return `<option value="">Escolha o tipo</option>`+areas[area].filter(x=>!hidden.includes(x)||x===value).map(opt).join('')
+ const list=subsFor(area)
+ return list.length?`<option value="">Escolha o tipo</option>`+list.map(opt).join(''):`<option value="">Sem subdivisão</option>`
 }
+const areaLabels=[['Despesas de Casa','Despesas da casa'],['Despesas Pessoais','Despesas pessoais']]
+// Grupo e tipo iniciais a partir da categoria interna (para lançamentos antigos e atalhos).
+function startFor(c,t,sub){
+ const s0=t?.sub||sub||''
+ if(t?.card||c===cats[8])return [areaOf(s0)||cats[1],s0&&areaOf(s0)?s0:'Cartão de crédito']
+ if(c===cats[2]||c in legacy)return [cats[2],s0||legacy[c]||'']
+ if(c==='Financiamentos')return [cats[1],s0||'Financiamentos']
+ if(c==='Consórcios')return [cats[1],s0||'Consórcios']
+ return [areaOf(s0)||(c===cats[2]?cats[2]:cats[1]),s0]
+}
+const repeatDefault=sub=>variableSubs.includes(sub)?'variavel':fixedSubs.includes(sub)?'fixa':''
 const scheduleKeys=['category','issued','due','card','value','count','mode','rate','fine','daily']
 function lockedPayments(t){
  const ids=new Set(schedule(t,db.cards).map(r=>r.id))
@@ -304,6 +321,7 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  let id=t0?.id||uid()
  const initialCat=d?.category||cat||(page>=2&&page<=5?cats[page-1]:incoming?incomes[0]:cats[0])
  const defaultPer=c=>[cats[1],cats[2],...home].includes(c)?'parcela':'total'
+ const start0=startFor(initialCat,d,sub)
  function build(v){
    const card=db.cards.find(c=>c.id===v.card),cc=v.category===cats[8]
    check(!cc||card,'Cadastre e selecione um cartão primeiro.')
@@ -313,7 +331,8 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
    let t={id,category:v.category,name:v.name.trim(),party:v.party.trim(),issued:v.issued,due:cc?invoice(v.issued,card):v.due,card:cc?v.card:'',value,count,mode:v.mode||modes[0],rate:incoming||v.mode===modes[0]?0:number(v.rate,v.mode===modes[4]?2:4),fine:incoming?0:number(v.fine,4),daily:incoming?0:number(v.daily,4)}
    const s2=v.sub||legacy[v.category]||''
    if(s2)t.sub=s2
-   check(!subsFor(v.category).length||t.sub||incoming,'Escolha o tipo de gasto (submódulo).')
+   check(incoming||t.sub,'Escolha o tipo dentro do grupo (casa ou pessoais).')
+   check(t.sub!=='Cartão de crédito'||t.card,'Escolha qual cartão de crédito. Cadastre-o em Cartões de crédito, se ainda não existir.')
    if(t.category===cats[3])Object.assign(t,{group:v.group,quota:v.quota,bid:number(v.bid),awarded:!!v.awarded})
    if(t0){for(const k of ['source','code'])if(t0[k])t[k]=t0[k];t.updated=new Date().toISOString()}
    if(prefill?.code)t.code=prefill.code
@@ -323,13 +342,15 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  const rateValue=t0?(t0.mode===modes[4]?cents(t0.rate):(t0.rate/10000).toString().replace('.',',')):'0'
  const pct=x=>(x/10000).toString().replace('.',',')
  modal(t0?'Editar lançamento':prefill?'Conferir lançamento lido':incoming?'Nova entrada':'Novo lançamento',`${prefill?.note?`<p class="note">${prefill.note}</p>`:''}<section class="grid">
- ${select('category','Categoria',incoming?incomes:cats,initialCat)}
- ${select('sub',incoming?'Tipo de entrada':'Tipo de gasto (submódulo)',subOptions(initialCat),d?.sub||sub)}
+ ${incoming?select('category','Categoria',incomes,initialCat):`<input type="hidden" name="category" value="${esc(initialCat)}">${select('area','Grupo',areaLabels,start0[0])}`}
+ <label>${incoming?'Tipo de entrada':'Tipo'}<select name="sub" data-area="${esc(incoming?initialCat:start0[0])}">${subHtml(incoming?initialCat:start0[0],incoming?(d?.sub||sub):start0[1])}</select></label>
  ${required('name','Descrição').replace('value=""',`value="${esc(d?.name||sub||'')}"`)}${field('party',incoming?'Pagador':'Credor / estabelecimento',d?.party||'')}
  ${incoming?'':select('per','O valor informado é',perOptions,d?.per||(t0?'total':defaultPer(initialCat)))}
  ${amount('value',incoming?'Valor R$':'Valor R$',d?cents(d.value):'')}
+ ${t0?'':select('repeat','Repetir todo mês?',[['','Não, só este lançamento'],['fixa','Sim, conta fixa (mesmo valor todo mês)'],['variavel','Sim, conta variável (valor muda todo mês)']],repeatDefault(d?.sub||sub))}
+ ${t0?'':integer('months','Lançar quantos meses',12,24)}
  ${field('issued','Emissão / compra',d?.issued||start,'date','required')}${field('due','Primeiro vencimento',d?.due||start,'date','required')}
- ${incoming?'':`${select('card','Cartão · fatura automática',[['','Escolha'],...db.cards.map(c=>[c.id,c.name])],t0?.card||cardId)}
+ ${incoming?'':`${select('card','Pagar no cartão de crédito? (entra na fatura)',[['','Não'],...db.cards.map(c=>[c.id,c.name])],t0?.card||cardId||'')}
  ${integer('count','Parcelas / meses',d?.count||1,360)}${select('mode','Juros',modes,t0?.mode||(page===5?modes[3]:modes[0]))}${amount('rate','Taxa mensal % ou total R$',rateValue)}${amount('fine','Multa única %',t0?pct(t0.fine):'0')}${amount('daily','Mora diária %',t0?pct(t0.daily):'0')}
  ${field('group','Grupo',t0?.group||'')}${field('quota','Cota',t0?.quota||'')}${amount('bid','Lance R$',t0?.bid?cents(t0.bid):'0')}${field('awarded','Contemplado','sim','checkbox',t0?.awarded?'checked':'')}`}
  </section>${t0?`<p class="danger-zone">${btn('del:'+t0.id,icon(18)+'Excluir lançamento','danger')}</p>`:''}`,v=>{
@@ -341,6 +362,18 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  month=t.due.slice(0,7)
  if(page>=2&&page<=6&&t.category!==cats[page-1]&&!(page===3&&areaOfEntry(t)===cats[2])&&!(page===2&&areaOfEntry(t)===cats[1])&&!(page===6&&t.card))page=1
  if(!t0&&t.code){const dup=db.entries.find(x=>!x.deleted&&x.code===t.code);check(!dup,'Este código já foi lançado: '+(dup?.name||'')+'. Abra o lançamento existente para conferir.')}
+ if(!t0&&v.repeat){
+   check(t.count===1,'Para repetir todo mês, deixe Parcelas / meses = 1 e escolha quantos meses lançar.')
+   const n=+v.months;check(n>=1&&n<=24,'Escolha de 1 a 24 meses.')
+   const data=structuredClone(db),group=uid(),card=db.cards.find(c=>c.id===t.card)
+   for(let i=0;i<n;i++){
+     const issued=shift(t.issued,i),due=card?invoice(issued,card):shift(t.due,i)
+     const e={...t,id:i?uid():t.id,issued,due,recurrence:group,estimate:v.repeat==='variavel'&&i>0}
+     if(i&&e.code)delete e.code
+     assertOpen(db,e.due,'O vencimento');data.entries.push(e)
+   }
+   return save(data,`Conta ${v.repeat==='fixa'?'fixa':'variável'} lançada por ${n} meses`,t.id)
+ }
  if(!t0)return add('entries',t,'Lançamento criado')
  if(scheduleKeys.some(k=>t[k]!==t0[k]))check(!lockedPayments(t0).length,'Este lançamento tem baixas em mês fechado. Só a descrição e o tipo podem mudar; para alterar valores, reabra o mês.')
  const data=structuredClone(db),i=data.entries.findIndex(x=>x.id===t.id)
@@ -348,24 +381,34 @@ function entry(cat,cardId,incoming=false,sub='',editing=null,prefill=null){
  try{rows(data)}catch(e){throw Error('Não foi possível aplicar a edição: '+e.message+' Estorne as baixas afetadas antes de mudar valores ou parcelas.')}
  save(data,'Lançamento editado',t.id)
  },v=>{
+ const subEl=$('[name=sub]'),areaEl=$('[name=area]')
+ if(areaEl&&subEl&&subEl.dataset.area!==areaEl.value){
+   subEl.innerHTML=subHtml(areaEl.value,'');subEl.dataset.area=areaEl.value;v.sub=''
+   const per=$('[name=per]');if(per&&!t0)per.value=defaultPer(areaEl.value)
+ }else if(!areaEl&&subEl&&subEl.dataset.area!==v.category){subEl.innerHTML=subHtml(v.category,'');subEl.dataset.area=v.category}
+ if(areaEl){
+   const cat=categoryFor(areaEl.value,subEl.value,$('[name=card]')?.value)
+   $('[name=category]').value=cat;v.category=cat
+   if(special[subEl.value]==='Financiamentos'&&$('[name=mode]')&&!t0&&subEl.dataset.mode!==subEl.value){subEl.dataset.mode=subEl.value;$('[name=mode]').value=modes[3];$('[name=per]').value='total'}
+ }
  let cc=v.category===cats[8]
- const subEl=$('[name=sub]')
- if(subEl&&subEl.dataset.cat!==v.category){
-   const keep=subEl.value
-   subEl.innerHTML=subOptions(v.category).map(x=>{let [value,name]=Array.isArray(x)?x:[x,x];return `<option value="${esc(value)}" ${value===keep?'selected':''}>${esc(name)}</option>`}).join('')
-   const changed=!!subEl.dataset.cat
-   subEl.dataset.cat=v.category
-   subEl.parentElement.hidden=subEl.options.length<2&&!subEl.value
-   const per=$('[name=per]');if(per&&!t0&&changed)per.value=defaultPer(v.category)
+ const rep=$('[name=repeat]')
+ if(rep){
+   if(subEl&&subEl.dataset.sub!==subEl.value){subEl.dataset.sub=subEl.value;if(!rep.dataset.touched)rep.value=repeatDefault(subEl.value)}
+   rep.onchange=()=>rep.dataset.touched='1'
+   const m=$('[name=months]');if(m)m.parentElement.hidden=!rep.value
+   const c=$('[name=count]');if(c&&rep.value){c.value='1';c.parentElement.hidden=true}else if(c)c.parentElement.hidden=false
  }
  for(let k of ['group','quota','bid','awarded','card','due','rate']){
  let el=$('[name='+k+']')
- if(el)el.disabled=el.parentElement.hidden=k==='card'?!cc:k==='due'?cc:k==='rate'?v.mode===modes[0]:v.category!==cats[3]
+ if(el)el.disabled=el.parentElement.hidden=k==='card'?!db.cards.length:k==='due'?cc:k==='rate'?v.mode===modes[0]:v.category!==cats[3]
  }
- if(cc&&!db.cards.length)return 'Cadastre primeiro um cartão na aba Cartões de crédito.'
+ if(subEl?.value==='Cartão de crédito'&&!db.cards.length)return 'Cadastre primeiro um cartão na aba Cartões de crédito.'
+ if(subEl?.value==='Cartão de crédito'&&!$('[name=card]')?.value)return 'Escolha qual cartão em "Pagar no cartão de crédito?".'
  if(!v.value||!v.name)return 'Informe a descrição e o valor para ver a prévia.'
- const b=build({...v,per:$('[name=per]')?.value||v.per,sub:$('[name=sub]')?.value||'x'})
+ const b=build({...v,per:$('[name=per]')?.value||v.per,sub:$('[name=sub]')?.value||'Compras avulsas',card:$('[name=card]')?.value||''})
  let a=schedule(b,db.cards).map(x=>settle(x,[]))
+ if(rep?.value){const n=+($('[name=months]')?.value||0);return `<p>${rep.value==='fixa'?'Conta fixa':'Conta variável'}: ${n} contas mensais de ${money(b.value)} a partir de ${date(b.due)}${rep.value==='variavel'?'. Os próximos meses entram como estimativa; quando chegar a conta (QR Code, boleto ou extrato), o valor real substitui a estimativa.':''}</p>`}
  return `<p>Total ${money(b.value)} em ${b.count} ${b.count>1?'parcelas':'parcela'} · Parcelas a partir de ${money(Math.min(...a.map(x=>x.amount)))} · Atraso ${money(sum(a,x=>x.fine+x.mora))} · Total hoje <b>${money(sum(a,'left'))}</b></p><details ${b.count<=12?'open':''}><summary>Prévia das parcelas</summary>${a.map(x=>`<p>${x.i} · ${date(x.due)} · ${money(x.left)}<small>Amortização ${money(x.principal)} · Juros ${money(x.interest)} · Saldo principal ${money(x.balance)}</small></p>`).join('')}</details>`
  },t0?'Salvar alterações':'Salvar')
 }
@@ -381,12 +424,13 @@ function removeEntry(id){
  for(const x of data.transactions)if(x.entry===id&&x.kind!=='pendente')resetTx(x,at)
  save(data,'Lançamento excluído',id)
 }
-function resetTx(x,at){for(const k of ['entry','row','payment','sub','card','target','pair'])delete x[k];x.kind='pendente';x.updated=at}
+function resetTx(x,at){for(const k of ['entry','row','payment','sub','card','target','pair','covered'])delete x[k];x.kind='pendente';x.updated=at}
 function unlink(data,p,at){
  Object.assign(p,{voided:true,updated:at})
  const x=p.tx&&data.transactions.find(y=>y.id===p.tx)
  if(!x||x.kind==='pendente')return
  if(x.kind==='vinculado'){resetTx(x,at);return}
+ for(const t of data.transactions)if(t.covered===x.id){delete t.covered;t.updated=at}
  // Movimento do extrato que pagou esta conta volta a ficar pendente.
  const others=data.payments.filter(q=>q.tx===x.id&&!q.voided)
  for(const q of others)Object.assign(q,{voided:true,updated:at})
@@ -411,14 +455,20 @@ function pay(id){
  modal(title,`<p class="paid-line">${date(x.due)} · ${esc(x.t.sub||x.t.category)} · ${rateLabel(x.t)} ${btn('edit:'+x.t.id,icon(20)+'Editar lançamento','soft')}</p>
  ${x.t.code?`<p class="paid-line"><small>${x.t.code.startsWith('000201')?'Pix copia e cola':'Linha digitável'}</small> <code class="code">${esc(x.t.code)}</code> ${btn('copy:'+x.t.id,'Copiar código','soft')}</p>`:''}
  <p>Principal ${money(x.principal)} · Juros ${money(x.interest)} · Multa ${money(x.fine)} · Mora ${money(x.mora)}</p>
- ${p.map(y=>`<p class="paid-line">Baixa ${date(y.date)} · ${money(y.value)}${y.account?' · '+esc(db.accounts.find(a=>a.id===y.account)?.name||''):''}${y.tx?' · <small>conciliada com extrato</small>':''} ${y.receipt?btn('receipt:'+y.receipt.id,icon(1)+'Ver comprovante','soft'):'<small>sem comprovante</small>'} ${btn('void:'+y.id,'Estornar','soft')}</p>`).join('')}
+ ${p.map(y=>`<p class="paid-line">Baixa ${date(y.date)} · ${money(y.value)}${y.extra?` <small class="red">(juros/multa ${money(y.extra)})</small>`:''}${y.account?' · '+esc(db.accounts.find(a=>a.id===y.account)?.name||''):''}${y.tx?' · <small>conciliada com extrato</small>':''} ${y.receipt?btn('receipt:'+y.receipt.id,icon(1)+'Ver comprovante','soft'):'<small>sem comprovante</small>'} ${btn('void:'+y.id,'Estornar','soft')}</p>`).join('')}
  ${x.left?`<section class="grid">${field('date','Data da baixa',today(),'date',`min="${p.at(-1)?.date||x.t.issued}" max="${today()}" required`)}${amount('value','Valor R$',(x.left/100).toFixed(2).replace('.',','))}
+ ${x.income?'':amount('extra','Juros e multa pagos R$ (já incluídos no valor)','0')}
  ${own.length?select('account',x.income?'Recebido em':'Pago com',[['','Não informar'],...own.map(a=>[a.id,a.name])],''):''}
  <label class="file">Comprovante (opcional) · foto ou PDF<input name="receipt" type="file" accept="image/*,application/pdf"></label></section>`:''}`,
  x.left?async v=>{
    assertOpen(db,v.date,'A baixa')
    const payment={id:uid(),row:id,date:v.date,value:number(v.value)}
    if(v.account)payment.account=v.account
+   const dueAt=settle(x,p,v.date).left
+   let extra=v.extra?number(v.extra):0
+   if(!extra&&payment.value>dueAt)extra=payment.value-dueAt
+   check(extra<payment.value,'Os juros e a multa devem ser menores que o valor pago.')
+   if(extra)payment.extra=extra
    const file=dlg.querySelector('[name=receipt]')?.files?.[0]
    let record=null
    if(file){
@@ -432,7 +482,14 @@ function pay(id){
    if(record)await receipts.put(record)
    add('payments',payment,x.income?'Recebimento':'Pagamento')
  }:null,
- x.left?v=>'Saldo na data · '+money(settle(x,p,v.date).left):null,'Confirmar baixa')
+ x.left?v=>{
+   const due=settle(x,p,v.date).left
+   let msg='Saldo na data · '+money(due)+(x.fine||x.mora?` (inclui multa ${money(x.fine)} e mora ${money(x.mora)})`:'')
+   try{const val=number(v.value),ex=v.extra?number(v.extra):0
+     if(!ex&&val>due)msg+=` · A diferença de ${money(val-due)} será registrada como juros/multa.`
+     else if(ex)msg+=` · ${money(ex)} registrados como juros/multa.`}catch{}
+   return msg
+ }:null,'Confirmar baixa')
 }
 function chooser(){
  const open=all.filter(x=>!x.income&&x.left)
@@ -496,24 +553,39 @@ function afterCode(r){
  const facts=r.type==='pix'?[['Recebedor',r.name||'não informado'],['Cidade',r.city],['Chave',r.key||(r.dynamic?'QR dinâmico':'')],['Valor',r.value?money(r.value):'não informado no QR']]
   :r.type==='boleto'?[['Banco emissor',r.bankName],['Vencimento',r.due?date(r.due):'não informado'],['Valor',r.value?money(r.value):'em aberto no boleto'],['Linha digitável',r.line]]
   :[['Tipo',r.segment],['Vencimento',r.due?date(r.due):'confira na conta'],['Valor',r.value?money(r.value):'não informado'],['Código',r.line]]
+ // Contas previstas (recorrentes) do mesmo período que esta leitura pode ser.
+ const near=r.due||today(),who=normalize(r.name||'')
+ const planned=all.filter(x=>!x.income&&x.t.recurrence&&!x.paid&&x.t.count===1&&!x.t.code&&Math.abs(Date.parse(x.due)-Date.parse(near))<=40*86400000)
+  .map(x=>({x,score:(r.sub&&x.t.sub===r.sub?2:0)+(who&&(normalize(x.t.name).includes(who)||normalize(x.t.party).includes(who))?2:0)+(r.value&&Math.abs(x.left-r.value)<=x.left*.4?1:0)}))
+  .filter(o=>o.score>0||!r.sub&&!who).sort((a,b)=>b.score-a.score).map(o=>o.x)
+ const strong=planned.length&&(r.sub&&planned[0].t.sub===r.sub||who&&normalize(planned[0].t.name+' '+planned[0].t.party).includes(who))
  modal(r.type==='pix'?'Pix lido':r.type==='boleto'?'Boleto lido':'Conta de consumo lida',`
  ${dup?`<p class="note red">Atenção: este código já está lançado em "${esc(dup.name)}". Para não duplicar, feche e abra o lançamento existente.</p>`:''}
  <dl class="facts">${facts.filter(f=>f[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
  ${r.type==='boleto'?'<p><small>O código do boleto não traz o nome de quem cobra. Informe o credor na próxima tela.</small></p>':''}
- <section class="grid">${select('how','Este pagamento é',[['vista','À vista (pagamento único)'],['parcela','Parcela de um parcelamento ou carnê']],'vista')}
+ ${planned.length?`<p class="note">Há conta prevista parecida para este período. Para não duplicar, escolha "Atualizar conta prevista".</p>`:''}
+ <section class="grid">${select('how','Este pagamento é',[...planned.map(x=>['upd:'+x.t.id,`Atualizar conta prevista: ${x.t.sub||x.t.name} · vence ${date(x.due)} · ${x.t.estimate?'estimada':'prevista'} ${money(x.left)}`]),['vista','À vista (pagamento único)'],['parcela','Parcela de um parcelamento ou carnê']],planned.length&&strong?'upd:'+planned[0].t.id:'vista')}
  ${integer('n','Quantas parcelas faltam, contando esta',2,360)}
  ${amount('value','Valor desta parcela R$',r.value?(r.value/100).toFixed(2).replace('.',','):'')}
  ${field('due','Vencimento',r.due||today(),'date','required')}</section>`,v=>{
    check(!dup,'Este código já foi lançado.')
+   if(v.how.startsWith('upd:')){
+     const id=v.how.slice(4),data=structuredClone(db),e=data.entries.find(x=>x.id===id)
+     check(e&&!data.payments.some(p=>!p.voided&&p.row===id+'/1'),'Essa conta prevista já foi paga.')
+     assertOpen(db,v.due,'O vencimento')
+     Object.assign(e,{value:number(v.value),due:v.due,issued:e.issued>v.due?v.due:e.issued,code,estimate:false,updated:new Date().toISOString()})
+     if(r.type==='pix'&&r.name&&!e.party)e.party=[r.name,r.city].filter(Boolean).join(' · ').slice(0,120)
+     return save(data,'Conta prevista atualizada com a conta real',id)
+   }
    const n=v.how==='parcela'?+v.n:1
    check(n>=1&&n<=360,'Informe de 1 a 360 parcelas.')
    const value=number(v.value)
    const sub=r.sub||''
-   const category=areaOf(sub)||cats[0]
+   const category=areaOf(sub)||cats[1]
    const name=r.type==='pix'?(r.name?'Pix · '+r.name:'Pix'):r.type==='boleto'?'Boleto · '+r.bankName:r.segment
    entry(category,null,false,sub,null,{category,sub,name:name.slice(0,120),party:r.type==='pix'?[r.name,r.city].filter(Boolean).join(' · ').slice(0,120):'',value,per:'parcela',count:n,due:v.due,issued:today(),code,
      note:r.type==='boleto'?'Preencha o credor e o tipo de gasto. O código fica guardado para você copiar na hora de pagar.':'Confira o tipo de gasto antes de salvar.'})
- },v=>{const el=$('[name=n]');if(el)el.parentElement.hidden=v.how!=='parcela';return ''},'Continuar')
+ },v=>{const el=$('[name=n]');if(el)el.parentElement.hidden=v.how!=='parcela';return v.how.startsWith('upd:')?'<p>O valor e o vencimento desta leitura substituem a estimativa. Nenhuma conta nova é criada.</p>':''},'Continuar')
 }
 // ---------- Fechamento do mês e conciliação bancária ----------
 const kinds={pendente:'Pendente',ignorar:'Ignorado',despesa:'Nova despesa',receita:'Nova entrada',conciliado:'Conciliado com conta do sistema',vinculado:'Vinculado a baixa existente',fatura:'Pagamento de fatura',transferência:'Transferência entre contas',compra:'Compra no cartão'}
@@ -541,10 +613,45 @@ function closingPage(){
  <div class="acts">${btn('ofx:'+b.account.id,icon(22)+'OFX','soft')}${btn('accedit:'+b.account.id,icon(20),'soft')}</div></div>`).join('')}</div>`:emptyMsg('Cadastre a conta corrente, a poupança e a carteira (dinheiro) para comparar o caixa.')}
  ${cardsAcc.length?`<h3>Extratos de cartão</h3>${cardsAcc.map(a=>`<p class="paid-line"><b>${esc(a.name)}</b> <small>${db.transactions.filter(t=>t.account===a.id&&t.date.startsWith(month)).length} movimentos no mês</small> ${btn('ofx:'+a.id,icon(22)+'OFX','soft')}${btn('accedit:'+a.id,icon(20),'soft')}</p>`).join('')}`:''}
  <details><summary>Como a conciliação evita duplicidade</summary>O saldo do sistema soma o saldo inicial, as baixas registradas com a conta escolhida e as transferências. Cada movimento do extrato só entra uma vez (pelo código FITID). Se já existe conta lançada com o mesmo valor e vencimento próximo, o sistema sugere baixar essa conta em vez de criar outra. Pagamento de fatura no extrato do banco baixa as compras do cartão, que já foram lançadas pelo extrato do cartão; não vira despesa nova. Transferências entre suas contas são pareadas pelo valor oposto e não contam como gasto nem como entrada.</details></article>
+ ${recurBox()}
  <article><header><h2>${icon(10)}Pendentes de classificação (${pending.length})</h2></header>
  ${pending.length?`<div class="list">${pending.map(t=>`<div class="row"><i class="${t.amount>0?'green':''}">${icon(t.amount>0?13:12)}</i><div><b>${esc(t.memo)}</b><small>${name(t.account)}</small></div><div>${date(t.date)}</div><div>${signed(t.amount)}</div>${btn('classify:'+t.id,'Classificar','soft')}</div>`).join('')}</div>`:emptyMsg('Nenhum movimento pendente.')}</article>
  <article><details ${txs.length&&txs.length<=15?'open':''}><summary>Movimentos importados no mês (${txs.length})</summary>
- ${txs.map(t=>`<p class="paid-line">${date(t.date)} · ${esc(t.memo)} · ${signed(t.amount)} <small>${name(t.account)} · ${kinds[t.kind]||t.kind}${t.sub?' · '+esc(t.sub):''}${t.target?' · '+name(t.target):''}</small></p>`).join('')||emptyMsg('Nada importado neste mês.')}</details></article>`
+ ${txs.map(t=>`<p class="paid-line tx-link" ${t.row||t.entry||db.payments.some(p=>p.tx===t.id&&!p.voided)?`data-a="txgo:${t.id}" role="button" tabindex="0"`:t.kind==='pendente'?`data-a="classify:${t.id}" role="button" tabindex="0"`:''}>${date(t.date)} · ${esc(t.memo)} · ${signed(t.amount)} <small>${name(t.account)} · ${kinds[t.kind]||t.kind}${t.sub?' · '+esc(t.sub):''}${t.target?' · '+name(t.target):''}</small></p>`).join('')||emptyMsg('Nada importado neste mês.')}</details></article>`
+}
+function recurBox(){
+ if(!db.transactions.length)return ''
+ const list=recurring(db,everything),fresh=list.filter(c=>!c.existing)
+ return `<article><header><h2>${icon(14)}Contas recorrentes</h2>${btn('recur',icon(14)+'Conferir recorrências','primary')}</header>
+ <p>${fresh.length?`Encontrei ${fresh.length} pagamento(s) ou recebimento(s) que se repetem todo mês nos extratos importados e ainda não estão lançados para os próximos meses.`:'Nenhuma recorrência nova. Importe 3 ou 4 meses de extrato para o sistema perceber o que se repete.'}${list.length-fresh.length?` ${list.length-fresh.length} já estão cadastradas.`:''}</p></article>`
+}
+const shortMonth=d=>new Date(d+'T12:00').toLocaleDateString('pt-BR',{month:'short'}).replace('.','')
+function recurForm(){
+ const list=recurring(db,everything)
+ check(list.length,'Nenhuma recorrência encontrada. Importe 3 ou 4 meses de extrato de cada conta.')
+ const cents=x=>(x/100).toFixed(2).replace('.',',')
+ modal('Conferir contas recorrentes',`<p>Cada item se repetiu em meses seguidos nos extratos. Marque o que deve virar conta a pagar ou a receber nos próximos meses e ajuste descrição, tipo, valor e dia. Valores que variam (luz, água) entram como estimativa: na conciliação o sistema usa o valor real do extrato.</p>
+ <div class="review">${list.map((c,i)=>`<div class="tx recur">
+ <div><label class="check"><input type="checkbox" name="r_${i}" value="1" ${c.strong&&!c.existing?'checked':''} ${c.existing?'disabled':''}> <b>${esc(c.name)}</b></label>
+ <small>${c.credit?'Entrada':'Saída'} · ${esc(c.accountName)}${c.card?' (cartão)':''} · ${c.months} meses · ${c.fixed?'valor fixo':'valor variável'}</small>
+ <small>${c.occurrences.map(o=>`${shortMonth(o.date)} ${money(Math.abs(o.amount))}`).join(' · ')}</small>
+ ${c.existing?`<small class="green">Já cadastrado: ${esc(c.existing)}</small>`:''}</div>
+ ${c.existing?'':`<label>Descrição<input name="n_${i}" value="${esc(c.name)}" maxlength="120"></label>
+ <label class="sub-pick">Tipo${subSelect('s_'+i,c.credit,!!c.card,c.sub)}</label>
+ <label>${c.fixed?'Valor':'Valor estimado'} R$<input name="v_${i}" value="${cents(c.value)}" inputmode="decimal"></label>
+ <label>Dia do vencimento<input name="d_${i}" type="number" min="1" max="31" value="${c.day}"></label>
+ <label>Lançar quantos meses<input name="m_${i}" type="number" min="1" max="24" value="6"></label>
+ <small>Primeira em ${date(c.start)}</small>`}</div>`).join('')}</div>`,v=>{
+   const picked=list.map((c,i)=>[c,i]).filter(([c,i])=>v['r_'+i]&&!c.existing)
+   check(picked.length,'Marque pelo menos uma recorrência.')
+   const data=structuredClone(db);let n=0
+   for(const [c,i] of picked){
+     const day=+v['d_'+i];check(day>=1&&day<=31,'Dia inválido em '+c.name)
+     n+=createRecurring(data,c,{name:v['n_'+i],sub:v['s_'+i],value:number(v['v_'+i]),day,count:+v['m_'+i]}).length
+   }
+   save(data,`Recorrências lançadas · ${picked.length} itens · ${n} contas`,data.id)
+   toast(`${n} contas futuras criadas a partir de ${picked.length} recorrências`)
+ },null,'Lançar recorrências marcadas')
 }
 function accountForm(id){
  const a=db.accounts.find(x=>x.id===id)
@@ -607,7 +714,8 @@ function review(acc,parsed,items){
    const data=structuredClone(db)
    const r=applyStatement(data,acc.id,chosen,parsed)
    save(data,`Extrato importado · ${acc.name} · ${chosen.length} movimentos`,acc.id)
-   toast(`${chosen.length} movimentos importados · ${r.created} lançamentos criados · ${r.linked} conciliados`)
+   const rec=recurring(db,everything).filter(c=>!c.existing).length
+   toast(`${chosen.length} movimentos importados · ${r.created} lançados · ${r.linked} conciliados${rec?` · ${rec} recorrências para conferir`:''}`)
  },()=>{toggleSubs();return ''},'Aplicar conciliação')
 }
 function classifyTx(id){
@@ -636,6 +744,46 @@ function reopenMonth(){
  const data=structuredClone(db);Object.assign(data.closings.find(x=>x.id===c.id),{reopened:true,updated:new Date().toISOString()})
  save(data,'Mês reaberto · '+month,c.id)
 }
+// ---------- Navegação: clicar leva à origem; Voltar retorna à tela de partida ----------
+let trail=[]
+function go(pg,f='',m=month){
+ trail.push({page,month,filter:{...filter}});if(trail.length>20)trail.shift()
+ page=pg;month=m;filter={}
+ for(const part of (f||'').split('&').filter(Boolean)){const [k2,v2]=part.split('=');filter[k2]=decodeURIComponent(v2||'')}
+ try{history.pushState({eemf:trail.length},'')}catch{}
+ window.scrollTo(0,0)
+}
+function back(){
+ const s=trail.pop();if(!s)return
+ page=s.page;month=s.month;filter=s.filter;window.scrollTo(0,0)
+}
+window.addEventListener('popstate',()=>{if(dlg.open){dlg.close();return}if(trail.length){back();render()}})
+function openTx(id){
+ const t=db.transactions.find(x=>x.id===id);check(t,'Movimento não encontrado.')
+ const pay0=db.payments.find(p=>p.tx===id&&!p.voided)
+ const rowId=t.row||pay0?.row||(t.entry&&everything.find(r=>r.t.id===t.entry)?.id)
+ check(rowId,'Este movimento não está ligado a uma conta (ignorado, pendente ou transferência).')
+ return pay(rowId)
+}
+function feesPage(){
+ const range=filter.range||'Mês'
+ const inRange=d=>range==='Tudo'||(range==='Ano'?d.startsWith(month.slice(0,4)):d.startsWith(month))
+ const by=new Map()
+ for(const r of all){
+   const ps=db.payments.filter(p=>!p.voided&&p.row===r.id)
+   if(!ps.length||!inRange(ps.at(-1).date))continue
+   const late=r.feesPaid,extra=r.extraPaid,contract=r.left?0:r.interest
+   if(!late&&!extra&&!contract)continue
+   const k=r.t.id,o=by.get(k)||{t:r.t,row:r.id,late:0,extra:0,contract:0,n:0}
+   o.late+=late;o.extra+=extra;o.contract+=contract;o.n++;by.set(k,o)
+ }
+ const list=[...by.values()].sort((a,b)=>(b.late+b.extra+b.contract)-(a.late+a.extra+a.contract))
+ const tot=k=>sum(list,k)
+ return `<section class="metrics">${metric('Multa e mora (atraso)',money(tot('late')),10,'red')}${metric('Juros/multa pagos a mais',money(tot('extra')),12,'red')}${metric('Juros de contrato pagos',money(tot('contract')),5,'gold')}</section>
+ <article><header><h2>${icon(5)}Por item · ${range==='Tudo'?'todo o período':range==='Ano'?month.slice(0,4):fmt(month)}</h2>${select('range','Período',['Mês','Ano','Tudo'],range)}</header>
+ <p class="hint">Atraso: multa e mora calculadas pelas taxas do lançamento. Pago a mais: diferença paga além do valor da conta (boleto com juros, conciliação do extrato). Contrato: juros embutidos nas parcelas quitadas de financiamentos e compras parceladas. Toque no item para abrir a origem.</p>
+ ${list.length?`<div class="list">${list.map(o=>`<div class="row fees" data-a="pay:${o.row}" role="button" tabindex="0"><i class="red">${icon(5)}</i><div><b>${esc(o.t.name)}</b><small>${esc(o.t.sub||o.t.category)} · ${o.n} ${o.n>1?'parcelas':'baixa'}</small></div><div><small>Atraso</small>${money(o.late)}</div><div><small>Pago a mais</small>${money(o.extra)}</div><div><small>Contrato</small>${money(o.contract)}</div><div><b>${money(o.late+o.extra+o.contract)}</b></div></div>`).join('')}</div>`:emptyMsg('Nenhum juro ou multa pago neste período.')}</article>`
+}
 function restore(data,action){
  rows(data)
  if(confirm('Substituir a cópia local? Ao sincronizar, os registros importados serão combinados com os do Drive.'))save(structuredClone(data),action,data.id)
@@ -658,7 +806,11 @@ document.onclick=async e=>{
  try{
  switch(a){
  case 'menu':return menu(button.getAttribute('aria-expanded')!=='true')
- case 'page':menu(false);$('[role=status]').hidden=true;page=+k;if(page===startPage)month=now();filter={};window.scrollTo(0,0);break
+ case 'page':menu(false);$('[role=status]').hidden=true;trail=[];page=+k;if(page===startPage)month=now();filter={};window.scrollTo(0,0);break
+ case 'goto':{const [pg,f]=button.dataset.a.slice(5).split(/:(.*)/s);go(+pg,f);break}
+ case 'gomonth':go(0,'',k);break
+ case 'back':back();break
+ case 'txgo':return openTx(k)
  case 'theme':localStorage.theme=document.body.classList.toggle('dark')?'dark':'light';break
  case 'prev':case 'next':month=shift(month+'-01',a==='prev'?-1:1).slice(0,7);filter={};break
  case 'today':month=now();filter={};break
@@ -671,7 +823,7 @@ document.onclick=async e=>{
  case 'del':{if(dlg.open)dlg.close();return removeEntry(k)}
  case 'void':{if(dlg.open)dlg.close();return voidPayment(k)}
  case 'copy':{const t=db.entries.find(x=>x.id===k);try{await navigator.clipboard.writeText(t.code);toast('Código copiado')}catch{prompt('Copie o código:',t.code)}return}
- case 'newsub':return entry(areaOf(k)||cats[0],null,false,k)
+ case 'newsub':return entry(areaOf(k)||cats[1],null,false,k)
  case 'scan':return scanLaunch()
  case 'scanmode':return await camera(k)
  case 'scanstop':scanner.stop();$('#cam').hidden=true;return
@@ -680,6 +832,7 @@ document.onclick=async e=>{
  case 'ofx':return importOfx(k)
  case 'classify':return classifyTx(k)
  case 'close-month':return closeMonth()
+ case 'recur':return recurForm()
  case 'reopen':return reopenMonth()
  case 'register':return chooser()
  case 'receipt':return await viewReceipt(k)

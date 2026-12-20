@@ -75,3 +75,50 @@ test('conta de consumo (arrecadação) pelo código de barras',()=>{
  const r=decode(bar);assert.equal(r.value,12345);assert.equal(r.sub,'Energia elétrica');assert.equal(r.due,'2026-12-28')
  assert.equal(decode(r.line).barcode,bar)
 })
+import {recurring,createRecurring} from './reconcile.js'
+test('recorrências: detecta aluguel fixo, luz variável e salário; concilia valor real sem duplicar',()=>{
+ const d=empty(),acc={id:uid(),name:'Conta',kind:'corrente',opening:0,openingDate:'2026-08-01'};d.accounts.push(acc)
+ const months=['2026-08','2026-09','2026-10','2026-11'],light=[18000,21000,19500,23000]
+ const items=[]
+ months.forEach((m,i)=>{
+   items.push({x:{fitid:'a'+i,date:m+'-10',amount:-80000,memo:'PIX ENVIADO IMOBILIARIA CASA'},choice:'despesa',sub:'Aluguel'})
+   items.push({x:{fitid:'l'+i,date:m+'-'+(14+i),amount:-light[i],memo:'LIGHT SERVICOS ELETRIC '+m},choice:'despesa',sub:'Energia elétrica'})
+   items.push({x:{fitid:'s'+i,date:m+'-05',amount:500000,memo:'CRED SALARIO EMPRESA'},choice:'receita',sub:'Salário'})
+   items.push({x:{fitid:'m'+i,date:m+'-'+String(3+i*5).padStart(2,'0'),amount:-(10000+i*3333),memo:'SUPERMERCADO GUANABARA'},choice:'despesa',sub:'Supermercado'})
+ })
+ apply(d,acc.id,items)
+ const c=recurring(d,rows(d),'2026-12-01')
+ const names=c.map(x=>x.name+'|'+x.fixed+'|'+x.value+'|'+x.day)
+ assert.ok(c.find(x=>x.sub==='Aluguel'&&x.fixed&&x.value===80000&&x.day===10&&x.start==='2026-12-10'),names.join('\n'))
+ const lz=c.find(x=>x.sub==='Energia elétrica');assert.ok(lz&&!lz.fixed&&lz.value===Math.round((21000+19500+23000)/3),names.join('\n'))
+ assert.ok(c.find(x=>x.credit&&x.sub==='Salário'))
+ assert.ok(!c.find(x=>x.sub==='Supermercado'),'supermercado com dias espalhados não é recorrente')
+ for(const x of c)createRecurring(d,x,{name:x.name,sub:x.sub,value:x.value,day:x.day,count:6})
+ assert.ok(recurring(d,rows(d),'2026-12-01').every(x=>x.existing),'depois de lançar, aparece como já cadastrado')
+ const dec={fitid:'l9',date:'2026-12-16',amount:-20500,memo:'LIGHT SERVICOS ELETRIC 12'}
+ const s=suggest(d,rows(d),acc.id,dec);assert.match(s.value,/^conciliar:/)
+ const before=d.entries.length
+ apply(d,acc.id,[{x:dec,choice:s.value}])
+ assert.equal(d.entries.length,before)
+ const row=rows(d).find(r=>r.id===s.value.slice(10));assert.equal(row.left,0);assert.equal(row.paid,20500)
+})
+test('conta de água paga no cartão: baixa pela fatura do cartão, fatura não duplica e saldo bate',()=>{
+ const {d,acc}=base(),card={id:uid(),name:'Azul',brand:'Visa',limit:500000,close:20,day:27};d.cards.push(card)
+ const cacc={id:uid(),name:'Cartão Azul',kind:'cartão',card:card.id};d.accounts.push(cacc)
+ const agua=entry({category:'Despesas de Casa',sub:'Água e esgoto',name:'Conta de água',due:'2026-12-08',value:12000});d.entries.push(agua)
+ const x={fitid:'c1',date:'2026-12-07',amount:-12000,memo:'CEDAE AGUA'}
+ const s=suggest(d,rows(d),cacc.id,x);assert.equal(s.value,'conciliar:'+agua.id+'/1')
+ apply(d,cacc.id,[{x,choice:s.value}])
+ assert.equal(rows(d).find(r=>r.t.id===agua.id).left,0)
+ const f={fitid:'b1',date:'2026-12-27',amount:-12000,memo:'PAGTO FATURA CARTAO'}
+ apply(d,acc.id,[{x:f,choice:'fatura:'+card.id}])
+ assert.equal(d.entries.length,1,'fatura não cria despesa nova')
+ assert.equal(balances(d,rows(d),'2026-12')[0].system,100000-12000)
+})
+test('pagamento com atraso: diferença vira juros/multa',()=>{
+ const {d,acc}=base(),t=entry({sub:'Condomínio',name:'Condomínio',value:50000,due:'2026-12-05'});d.entries.push(t)
+ const x={fitid:'j',date:'2026-12-12',amount:-52500,memo:'PIX CONDOMINIO EDIFICIO'}
+ const s=suggest(d,rows(d),acc.id,x);assert.equal(s.value,'conciliar:'+t.id+'/1')
+ apply(d,acc.id,[{x,choice:s.value}])
+ const r=rows(d)[0];assert.equal(r.left,0);assert.equal(r.extraPaid,2500)
+})

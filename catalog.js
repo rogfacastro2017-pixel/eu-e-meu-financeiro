@@ -3,25 +3,27 @@
 
 export const areas={
  'Despesas de Casa':[
-  'Aluguel','Condomínio','IPTU e taxas do imóvel','Energia elétrica','Água e esgoto','Gás',
-  'Internet, TV e telefone fixo','Supermercado','Hortifrúti e feira','Açougue e peixaria','Padaria',
+  'Água e esgoto','Energia elétrica','Gás','Internet, TV e telefone fixo','Aluguel','Condomínio',
+  'IPTU e taxas do imóvel','Supermercado','Hortifrúti e feira','Açougue e peixaria','Padaria',
   'Itens do dia a dia (limpeza e higiene)','Água mineral e galão','Manutenção e reparos',
   'Móveis e eletrodomésticos','Utensílios, cama, mesa e banho','Decoração e jardinagem',
-  'Serviços domésticos (diarista)','Seguro residencial','Animais de estimação'
+  'Serviços domésticos (diarista)','Seguro residencial','Animais de estimação','Despesas gerais da casa'
  ],
  'Despesas Pessoais':[
+  'Cartão de crédito','Cartão de débito','Compras avulsas','Parcelas do carro','Financiamentos',
+  'Empréstimos pessoais','Consórcios','Seguros (vida e outros)',
   'Farmácia e medicamentos','Plano de saúde','Consultas, exames e dentista','Academia e esportes',
   'Cuidados pessoais e beleza','Vestuário e calçados','Restaurantes e lanches','Delivery de comida',
   'Combustível','Transporte por aplicativo','Transporte público','Estacionamento e pedágio',
   'Manutenção do veículo','IPVA, seguro e licenciamento','Educação e cursos','Livros e papelaria',
   'Lazer e passeios','Viagens e hospedagem','Assinaturas e streaming','Celular',
-  'Presentes e doações','Filhos (escola, mesada, atividades)'
- ],
- 'Despesas a Pagar':[
-  'Tarifas e encargos bancários','Impostos e taxas','Seguros (vida e outros)','Empréstimos pessoais',
-  'Serviços profissionais','Fatura de cartão não detalhada','Compromissos avulsos'
+  'Presentes e doações','Filhos (escola, mesada, atividades)','Tarifas e encargos bancários',
+  'Impostos e taxas','Serviços profissionais','Fatura de cartão não detalhada','Compromissos avulsos'
  ]
 }
+// Tipos que mudam o comportamento do lançamento (fatura, juros, consórcio).
+export const special={'Cartão de crédito':'Cartão de Crédito','Parcelas do carro':'Financiamentos','Financiamentos':'Financiamentos','Empréstimos pessoais':'Financiamentos','Consórcios':'Consórcios'}
+export const hidden=['Fatura de cartão não detalhada','Compromissos avulsos']
 export const incomeSubs={
  'Salário':['Salário','Adiantamento','13º salário','Férias'],
  'Comissões':['Comissões'],
@@ -36,16 +38,25 @@ export function areaOf(sub){
  return ''
 }
 // Área de um lançamento: categoria própria ou, no cartão, a área do submódulo.
+// Só existem dois grupos de despesa: casa e pessoais. Entradas ficam com a própria categoria.
+const incomeCats=['Salário','Comissões','Bônus','Outras receitas']
 export function areaOfEntry(t){
- if(t.category in legacy)return 'Despesas de Casa'
- if(t.category==='Cartão de Crédito')return areaOf(t.sub)||'Cartão de Crédito'
- return t.category
+ if(incomeCats.includes(t.category))return t.category
+ if(t.category in legacy||t.category==='Despesas de Casa')return 'Despesas de Casa'
+ if(t.sub&&areaOf(t.sub))return areaOf(t.sub)
+ return 'Despesas Pessoais'
+}
+// Categoria interna a partir do grupo, do tipo e do cartão escolhido.
+export function categoryFor(area,sub,card){
+ if(card||sub==='Cartão de crédito')return 'Cartão de Crédito'
+ if(special[sub])return special[sub]
+ return area
 }
 export function subsFor(category){
  if(areas[category])return areas[category]
  if(category in legacy)return [legacy[category]]
  if(incomeSubs[category])return incomeSubs[category]
- if(category==='Cartão de Crédito')return [...areas['Despesas de Casa'],...areas['Despesas Pessoais'],...areas['Despesas a Pagar'].slice(1,5)]
+ if(category==='Cartão de Crédito')return [...areas['Despesas de Casa'],...areas['Despesas Pessoais']]
  return []
 }
 

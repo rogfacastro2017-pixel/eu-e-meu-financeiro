@@ -39,6 +39,7 @@ export function schedule(t,cards=[]){
  check(t.sub===undefined||label(t.sub),'Confira o tipo de gasto.')
  check(t.deleted===undefined||typeof t.deleted==='boolean')
  check(t.code===undefined||typeof t.code==='string'&&t.code.length<=512,'Código inválido.')
+ check(t.recurrence===undefined||typeof t.recurrence==='string'&&t.recurrence.length<=80,'Recorrência inválida.')
  check(t.category==='Cartão de Crédito'?card&&invoice(t.issued,card)===t.due:t.card==='','Confira o cartão e a primeira fatura.')
  check(int(t.rate,t.mode===modes[4]?1e11:1e6)&&int(t.fine,1e6)&&int(t.daily,1e6),'Taxas de 0 a 100% ou juros fixos até R$ 1 bilhão.')
  check(t.mode!==modes[0]||!t.rate)
@@ -75,7 +76,7 @@ export function schedule(t,cards=[]){
 // Percentuais em unidades de 0,0001%. Arredondamento comercial positivo.
 const charge=(base,rate)=>Number((BigInt(base)*BigInt(rate)+500000n)/1000000n)
 export function settle(row,payments,at=today()){
- let base=row.amount,fees=0,paid=0,last=row.due,fine=0,mora=0,late=false
+ let base=row.amount,fees=0,paid=0,last=row.due,fine=0,mora=0,late=false,feesPaid=0,extraPaid=0
  function accrue(end){
    if(end<=last||!base)return
    if(!late){fine=charge(base,row.t.fine);fees+=fine;late=true}
@@ -85,13 +86,18 @@ export function settle(row,payments,at=today()){
  }
  for(let p of payments){
    check(valid(p.date)&&p.date>=row.t.issued&&p.date<=at&&int(p.value,1e13,1),'Data ou valor da baixa inválido.')
+   const extra=p.extra||0
+   check(int(extra,1e13)&&extra<p.value,'Juros/multa da baixa inválidos.')
    accrue(p.date)
-   check(p.value<=base+fees,'Pagamento maior que o saldo na data.')
-   base-=Math.max(0,p.value-fees);fees=Math.max(0,fees-p.value);paid+=p.value
+   const v=p.value-extra
+   check(v<=base+fees,'Pagamento maior que o saldo na data. Informe a diferença em "Juros e multa pagos".')
+   const f=Math.min(fees,v)
+   feesPaid+=f;extraPaid+=extra
+   base-=Math.max(0,v-fees);fees=Math.max(0,fees-v);paid+=p.value
  }
  accrue(at)
  let left=base+fees
- return {...row,base,left,paid,fine,mora,overdue:left>0&&at>row.due,status:!left?(row.income?'Recebida':'Paga'):paid?'Parcial':at>row.due?'Vencida':'Aberta'}
+ return {...row,base,left,paid,fine,mora,feesPaid,extraPaid,overdue:left>0&&at>row.due,status:!left?(row.income?'Recebida':'Paga'):paid?'Parcial':at>row.due?'Vencida':'Aberta'}
 }
 export const extra=['accounts','transactions','statements','closings']
 export const empty=()=>({version:1,id:uid(),revision:0,cards:[],entries:[],payments:[],audit:[],accounts:[],transactions:[],statements:[],closings:[]})

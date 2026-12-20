@@ -1,7 +1,7 @@
 // Conciliação bancária: sugestões para cada movimento do extrato, aplicação sem duplicidade
 // e saldos por conta para o fechamento do mês.
-import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js'
-import {classify,clean,areaOf,incomeSubs} from './catalog.js'
+import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220e'
+import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220e'
 
 const daysBetween=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/86400000
 const nowIso=()=>new Date().toISOString()
@@ -37,22 +37,27 @@ export function suggest(db,all,account,x){
      return {opts,value:'ignorar',sub:''}
    }
    const p=parcel(x.memo)
-   const same=live.filter(r=>r.t.card===acc.card&&r.amount===value&&(p?r.t.count===p.n:true)&&
+   const same=live.filter(r=>r.t.card===acc.card&&(r.amount===value||looksRecurring(r,x,value)&&daysBetween(r.t.issued,x.date)<=8)&&(p?r.t.count===p.n:true)&&
      (daysBetween(r.t.issued,x.date)<=3||p&&r.i===p.i&&daysBetween(r.due,invoice(x.date,db.cards.find(c=>c.id===acc.card)))<=3||p&&r.i===p.i&&clean(r.t.name).slice(0,8).toUpperCase()===clean(x.memo).slice(0,8).toUpperCase()))
    const linked=new Set(db.transactions.filter(t=>t.entry).map(t=>t.entry+'|'+t.date+'|'+t.amount))
    for(const r of same)if(!linked.has(r.t.id+'|'+x.date+'|'+x.amount))add('existente:'+r.t.id,`Já lançada: ${r.t.name} ${r.t.count>1?r.i+'/'+r.t.count:''} (não duplicar)`)
+   // Conta de casa ou pessoal (água, luz, escola…) paga com este cartão: dá baixa nela.
+   const bills=live.filter(r=>!r.income&&!r.t.card&&r.left&&daysBetween(r.due,x.date)<=20&&(r.left===value||looksRecurring(r,x,value)||value>r.left&&value<=r.left*1.3&&sameName(r,x)))
+   for(const r of bills)add('conciliar:'+r.id,`Conta do sistema paga neste cartão: ${r.t.name}${r.t.count>1?' '+r.i+'/'+r.t.count:''} · vence ${br(r.due)}${r.left!==value?' · '+feeLabel(r,value):''}`)
    add('compra',p?`Nova compra parcelada ${p.i}/${p.n}`:'Nova compra no cartão')
    add('pendente','Deixar pendente');add('ignorar','Ignorar')
-   pick=opts[0][0].startsWith('existente:')?opts[0][0]:hint.kind==='despesa'?'compra':'pendente'
+   const firstBill=opts.find(o=>o[0].startsWith('conciliar:'))
+   pick=opts[0][0].startsWith('existente:')?opts[0][0]:firstBill&&bills.length===1?firstBill[0]:hint.kind==='despesa'?'compra':'pendente'
    return {opts,value:pick,sub:hint.sub&&areaOf(hint.sub)!=='Despesas a Pagar'?hint.sub:''}
  }
  // Transferência entre contas próprias: movimento oposto em outra conta, até 3 dias.
  const pair=db.transactions.find(t=>t.account!==account&&t.amount===-x.amount&&daysBetween(t.date,x.date)<=3&&!t.pair&&['pendente','transferência'].includes(t.kind))
  // Contas do sistema com o mesmo valor (evita lançar de novo o que já existe).
- const open=live.filter(r=>r.income===credit&&!r.t.card&&r.left===value&&daysBetween(r.due,x.date)<=20)
+ const open=live.filter(r=>r.income===credit&&!r.t.card&&r.left&&daysBetween(r.due,x.date)<=20&&(r.left===value||looksRecurring(r,x,value)||!credit&&value>r.left&&value<=r.left*1.3&&sameName(r,x)))
+   .sort((a,b)=>(a.left===value?0:1)-(b.left===value?0:1)||daysBetween(a.due,x.date)-daysBetween(b.due,x.date))
  const rowIncome=new Map(all.map(r=>[r.id,r.income]))
  const paid=db.payments.filter(p=>!p.voided&&!p.tx&&p.value===value&&rowIncome.get(p.row)===credit&&daysBetween(p.date,x.date)<=5)
- for(const r of open)add('conciliar:'+r.id,`Baixar conta do sistema: ${r.t.name}${r.t.count>1?' '+r.i+'/'+r.t.count:''} · vence ${br(r.due)}`)
+ for(const r of open)add('conciliar:'+r.id,`Baixar conta do sistema: ${r.t.name}${r.t.count>1?' '+r.i+'/'+r.t.count:''} · vence ${br(r.due)}${r.left!==value?' · '+feeLabel(r,value):''}`)
  for(const p of paid){const r=all.find(y=>y.id===p.row);add('vincular:'+p.id,`Já registrada no sistema: ${r.t.name} em ${br(p.date)} (só vincular)`)}
  if(credit)add('receita','Nova entrada')
  else add('despesa','Nova despesa')
@@ -60,7 +65,7 @@ export function suggest(db,all,account,x){
  for(const a of db.accounts)if(a.id!==account&&a.kind!=='cartão')add('transf:'+a.id,(credit?'Transferência recebida de ':'Transferência para ')+a.name)
  add('pendente','Deixar pendente');add('ignorar','Ignorar (não conta no saldo do sistema)')
  if(pair)pick='transf:'+pair.account
- else if(open.length===1)pick='conciliar:'+open[0].id
+ else if(open.length&&(open.length===1||open[0].left===value&&open[1].left!==value))pick='conciliar:'+open[0].id
  else if(paid.length===1)pick='vincular:'+paid[0].id
  else if(hint.kind==='fatura')pick=db.cards.length===1?'fatura:'+db.cards[0].id:'pendente'
  else if(hint.kind==='despesa'&&!credit)pick='despesa'
@@ -89,7 +94,15 @@ export function apply(data,account,items,parsed){
      const t=entryBase(x,{category,sub,value})
      data.entries.push(t);pay(t.id+'/1',value)
      Object.assign(tx,{kind:action,entry:t.id,sub});created++
-   }else if(action==='conciliar'){pay(ref,value);Object.assign(tx,{kind:'conciliado',row:ref});linked++}
+   }else if(action==='conciliar'){
+     adjust(data,ref.split('/')[0],value,at)
+     const r=rows(data).find(y=>y.id===ref);check(r,'Conta não encontrada para conciliar.')
+     const before=data.payments.filter(p=>!p.voided&&p.row===ref&&p.date<=x.date)
+     const due=settle(r,before,x.date).left
+     const p={id:uid(),row:ref,date:x.date,value,account,tx:tx.id}
+     if(value>due)p.extra=value-due
+     data.payments.push(p);Object.assign(tx,{kind:'conciliado',row:ref});linked++
+   }
    else if(action==='vincular'){
      const p=data.payments.find(p=>p.id===ref);check(p&&!p.tx,'Baixa já vinculada.')
      Object.assign(p,{account,tx:tx.id,updated:at});Object.assign(tx,{kind:'vinculado',payment:p.id});linked++
@@ -104,8 +117,15 @@ export function apply(data,account,items,parsed){
        if(due<=0)continue
        const v=Math.min(left,due);pay(r.id,v);left-=v
      }
+     // Contas de casa/pessoais pagas no cartão (conciliadas pelo extrato do cartão) já são despesa: a fatura só as quita.
+     const cardAccs=new Set(data.accounts.filter(a=>a.kind==='cartão'&&a.card===ref).map(a=>a.id))
+     for(const t of data.transactions.filter(t=>cardAccs.has(t.account)&&t.kind==='conciliado'&&t.row&&!t.covered&&t.date<=x.date).sort((a,b)=>a.date.localeCompare(b.date))){
+       if(!left)break
+       const v=Math.abs(t.amount);if(v>left)continue
+       Object.assign(t,{covered:tx.id,updated:at});left-=v
+     }
      if(left){
-       const t=entryBase(x,{category:'Despesas a Pagar',sub:'Fatura de cartão não detalhada',value:left,name:'Fatura sem compras lançadas · '+(data.cards.find(c=>c.id===ref)?.name||'cartão')})
+       const t=entryBase(x,{category:'Despesas Pessoais',sub:'Fatura de cartão não detalhada',value:left,name:'Fatura sem compras lançadas · '+(data.cards.find(c=>c.id===ref)?.name||'cartão')})
        data.entries.push(t);pay(t.id+'/1',left);tx.entry=t.id
      }
      Object.assign(tx,{kind:'fatura',card:ref});linked++
@@ -120,7 +140,7 @@ export function apply(data,account,items,parsed){
      const issued=p?shift(x.date,-(p.i-1)):x.date
      const t=entryBase(x,{category:'Cartão de Crédito',card:card.id,sub,issued,due:invoice(issued,card),value:p?value*p.n:value,count:p?p.n:1,name:clean(x.memo.replace(/(?:PARC(?:ELA)?\.?\s*)?\d{1,2}\s*(?:\/|DE)\s*\d{1,2}\s*$/i,''))||'Compra no cartão'})
      data.entries.push(t);Object.assign(tx,{kind:'compra',entry:t.id,sub});created++
-   }else if(action==='existente'){Object.assign(tx,{kind:'conciliado',entry:ref});linked++}
+   }else if(action==='existente'){adjust(data,ref,value,at);Object.assign(tx,{kind:'conciliado',entry:ref});linked++}
    else throw Error('Ação desconhecida: '+choice)
    data.transactions.push(tx);log.push(tx)
  }
@@ -158,8 +178,9 @@ export function balances(db,all,month){
  const income=new Map(all.map(r=>[r.id,r.income]))
  return db.accounts.filter(a=>a.kind!=='cartão').map(a=>{
    const from=a.openingDate||'0000-00-00'
-   const pays=db.payments.filter(p=>!p.voided&&p.account===a.id&&p.date>=from)
-   const transf=db.transactions.filter(t=>t.account===a.id&&t.kind==='transferência'&&t.date>=from)
+   const faturas=new Set(db.transactions.filter(t=>t.kind==='fatura').map(t=>t.id))
+   const pays=db.payments.filter(p=>!p.voided&&p.account===a.id&&p.date>=from&&!faturas.has(p.tx))
+   const transf=db.transactions.filter(t=>t.account===a.id&&(t.kind==='transferência'||t.kind==='fatura')&&t.date>=from)
    const signed=[...pays.map(p=>({date:p.date,v:income.get(p.row)?p.value:-p.value})),...transf.map(t=>({date:t.date,v:t.amount}))]
    const upto=signed.filter(s=>s.date<=last).reduce((s,x)=>s+x.v,0)
    const inMonth=signed.filter(s=>s.date.startsWith(month))
@@ -169,3 +190,92 @@ export function balances(db,all,month){
      pending:db.transactions.filter(t=>t.account===a.id&&t.kind==='pendente'&&t.date<=last)}
  })
 }
+
+// ---------- Recorrências ----------
+const fold=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+const noise=/\b(PIX|ENVIADO|ENVIADA|RECEBIDO|RECEBIDA|TRANSF|TRANSFERENCIA|COMPRA|COMPRAS|CARTAO|CART|DEB|DEBITO|CRED|CREDITO|PAGTO|PGTO|PAGAMENTO|PAG|TED|DOC|BOLETO|AUTOMATICO|AUT|ELO|VISA|MASTERCARD|MASTER|PARC|PARCELA|NACIONAL|INTERNACIONAL|LTDA|ME|EIRELI|SA|DE|DA|DO|DOS|DAS|EM|NO|NA|E)\b/g
+export function normalize(memo){
+ return fold(memo).replace(/\d+/g,' ').replace(/[^A-Z ]/g,' ').replace(noise,' ').replace(/\s+/g,' ').trim().split(' ').filter(w=>w.length>1).slice(0,3).join(' ')
+}
+// Conta recorrente com valor estimado: aceita diferença de até 35% (luz, água) do mesmo tipo.
+function looksRecurring(r,x,value){
+ if(!r.t.recurrence||r.paid||r.t.count!==1)return false
+ if(Math.abs(r.left-value)>Math.max(r.left*.35,3000))return false
+ const n=normalize(x.memo)
+ return n&&n===normalize(r.t.name)||!!r.t.sub&&classify(x.memo,x.amount>0).sub===r.t.sub
+}
+function adjust(data,entryId,value,at){
+ const t=data.entries.find(e=>e.id===entryId)
+ if(!t||!t.recurrence||t.count!==1||t.value===value)return
+ if(data.payments.some(p=>!p.voided&&p.row===t.id+'/1'))return
+ Object.assign(t,{value,estimate:false,updated:at})
+}
+const monthsBetween=(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+(+b.slice(5,7)-+a.slice(5,7))
+export function recurring(db,all,now=new Date().toISOString().slice(0,10)){
+ const accounts=new Map(db.accounts.map(a=>[a.id,a]))
+ const groups=new Map()
+ for(const t of db.transactions){
+   if(['transferência','fatura','ignorar'].includes(t.kind))continue
+   const n=normalize(t.memo);if(!n)continue
+   const k=(t.amount>0?'+':'-')+'|'+t.account+'|'+n
+   if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)
+ }
+ const live=all.filter(r=>!r.deleted)
+ const out=[]
+ for(const [key,list] of groups){
+   const byMonth=new Map()
+   for(const t of list.sort((a,b)=>a.date.localeCompare(b.date))){const m=t.date.slice(0,7);byMonth.set(m,(byMonth.get(m)||[]).concat(t))}
+   const months=[...byMonth.keys()]
+   if(months.length<2)continue
+   // Uma ocorrência por mês (a maior), para não confundir com compras avulsas no mesmo lugar.
+   const occ=months.map(m=>byMonth.get(m).reduce((a,b)=>Math.abs(b.amount)>Math.abs(a.amount)?b:a))
+   if([...byMonth.values()].some(v=>v.length>2))continue
+   const values=occ.map(t=>Math.abs(t.amount)),min=Math.min(...values),max=Math.max(...values)
+   if(max>min*1.8)continue
+   const days=occ.map(t=>+t.date.slice(8)),spread=Math.max(...days)-Math.min(...days)
+   if(spread>8)continue
+   const last=months.at(-1)
+   if(monthsBetween(last,now.slice(0,7))>2)continue
+   const gaps=months.slice(1).map((m,i)=>monthsBetween(months[i],m))
+   if(gaps.some(g=>g>2))continue
+   const credit=occ[0].amount>0,acc=accounts.get(occ[0].account)
+   const fixed=max<=min*1.03
+   const recent=values.slice(-3)
+   const value=fixed?values.at(-1):Math.round(recent.reduce((a,b)=>a+b,0)/recent.length)
+   const day=Math.round(days.slice(-3).reduce((a,b)=>a+b,0)/Math.min(3,days.length))
+   const linked=occ.map(t=>db.entries.find(e=>e.id===t.entry)).find(Boolean)
+   const hint=classify(occ.at(-1).memo,credit)
+   const sub=linked?.sub||(hint.kind==='despesa'||hint.kind==='receita'?hint.sub:'')
+   let start=shift(last+'-01',1,day)
+   while(start<now&&monthsBetween(start.slice(0,7),now.slice(0,7))>0)start=shift(start,1,day)
+   const norm=normalize(occ.at(-1).memo)
+   const existing=live.find(r=>r.income===credit&&r.left&&r.due>=shift(start,0,1)&&
+     (r.t.recurrence===key||normalize(r.t.name)===norm||sub&&r.t.sub===sub&&Math.abs(r.amount-value)<=value*.25))
+   out.push({key,credit,account:acc?.id,accountName:acc?.name||'',card:acc?.kind==='cartão'?acc.card:'',
+     name:clean(linked?.name||occ.at(-1).memo),sub,value,fixed,day,start,months:months.length,
+     occurrences:occ.map(t=>({date:t.date,amount:t.amount})),strong:months.length>=3,
+     existing:existing?`${existing.t.name} · vence ${br(existing.due)}`:''})
+ }
+ return out.sort((a,b)=>Number(b.strong)-Number(a.strong)||b.value-a.value)
+}
+// Cria uma conta por mês (valor estimado quando varia), ligadas pelo mesmo grupo.
+export function createRecurring(data,c,{name,sub,value,day,count}){
+ check(name&&name.trim(),'Informe a descrição da recorrência.')
+ check(Number.isSafeInteger(value)&&value>0,'Valor inválido em '+name)
+ check(count>=1&&count<=24,'Escolha de 1 a 24 meses.')
+ const category=c.credit?Object.entries(incomeSubs).find(([,l])=>l.includes(sub))?.[0]||'Outras receitas':c.card?'Cartão de Crédito':areaOf(sub)
+ check(category,'Escolha o tipo de '+(c.credit?'entrada':'gasto')+' para '+name)
+ const card=c.card&&data.cards.find(x=>x.id===c.card)
+ const group=uid(),made=[]
+ for(let i=0;i<count;i++){
+   const issued=shift(c.start,i,day)
+   const due=card?invoice(issued,card):issued
+   const t={id:uid(),category,name:name.trim().slice(0,120),party:'',issued,due,card:card?card.id:'',value,count:1,mode:modes[0],rate:0,fine:0,daily:0,recurrence:group,estimate:!c.fixed}
+   if(sub)t.sub=sub
+   data.entries.push(t);made.push(t)
+ }
+ return made
+}
+
+function sameName(r,x){const n=normalize(x.memo);return !!n&&(normalize(r.t.name).includes(n.split(' ')[0])||n.includes(normalize(r.t.name).split(' ')[0]||'#'))||!!r.t.sub&&classify(x.memo,x.amount>0).sub===r.t.sub}
+function feeLabel(r,value){return r.t.recurrence&&r.t.estimate?`previsto ${money(r.left)}, valor real ${money(value)}`:value>r.left?`pago com ${money(value-r.left)} de juros/multa`:`valor ${money(value)} (conta ${money(r.left)})`}
