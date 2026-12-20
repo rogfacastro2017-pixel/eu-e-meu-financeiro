@@ -1,11 +1,19 @@
 import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js'
-import * as drive from './driveSync.js'
+import * as drive from './driveSync.js?v=2'
 import {synchronizer,hasRecords} from './autoSync.js'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let db=empty(),all=[],month=now(),page=0,days=7,filter={},snapshot=null,googleReady=false
 let syncLabel='Somente neste dispositivo · Conectar ao Drive',invalidLocal=false
 const bindingKey=key+'.driveFile'
+let restoring=false,resumeBlocked=false,manualLogin=false
+try{
+ const view=drive.finishResume()
+ if(view){
+   if(Number.isInteger(view.page)&&view.page>=0&&view.page<=8)page=view.page
+   if(/^\d{4}-\d{2}$/.test(view.month))month=view.month
+ }
+}catch{resumeBlocked=true;syncLabel='Reconecte ao Google para confirmar sua conta.'}
 let timer
 function toast(msg){
  const el=$('[role=status]');el.textContent=msg;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,5000)
@@ -18,7 +26,7 @@ try{
  snapshot=localStorage.getItem(key)
  if(snapshot){let data=JSON.parse(snapshot);rows(data);db=data}
  document.body.classList.toggle('dark',localStorage.theme==='dark')
- if(localStorage.getItem(bindingKey))syncLabel='Reconecte ao Google para sincronizar'
+ if(localStorage.getItem(bindingKey)&&!resumeBlocked)syncLabel=drive.connected()?'Sincronizando…':'Reconecte ao Google para sincronizar'
 }catch(e){invalidLocal=true;alert('Não foi possível abrir a base local. Faça backup antes de restaurar. '+e.message)}
 function report(message){
  syncLabel=message
@@ -42,6 +50,10 @@ const automatic=synchronizer({
      }
    }
    localStorage.setItem(bindingKey,cloud.id)
+   if(manualLogin||localStorage.getItem(drive.preference)===null){
+     manualLogin=false
+     drive.remember().catch(()=>{})
+   }
  },
  apply(data){
    current()
@@ -52,7 +64,16 @@ const automatic=synchronizer({
  }
 })
 function sync(){
+ if(restoring||invalidLocal)return
  if(!drive.connected()){
+   if(localStorage.getItem(drive.preference)==='off')return
+   if(drive.hosted()&&localStorage.getItem(bindingKey)&&!resumeBlocked&&navigator.onLine&&
+      !document.hidden&&!dlg.open&&!busy&&window.top===window){
+     restoring=true
+     report('Retomando a sessão do Google…')
+     try{drive.startResume({page,month});return}
+     catch{restoring=false;resumeBlocked=true}
+   }
    if(localStorage.getItem(bindingKey))report('Reconecte ao Google para sincronizar')
    return
  }
@@ -166,7 +187,8 @@ function driveControls(){
 }
 function dataPage(){
  return `<article><h2>Google Drive · Sincronização automática</h2><p id="drive-detail">${esc(syncLabel)}</p>
- <p>Use a mesma conta em todos os dispositivos. Enquanto conectado, o app envia cada alteração e consulta o Drive ao voltar à página e a cada 15 segundos com a aba visível. Aguarde “Sincronizado” antes de fechar. Se a sessão expirar, reconecte.</p>
+ <p>Use a mesma conta nos dois dispositivos. O app envia as alterações ao salvar e consulta o Drive a cada 15 segundos com a aba visível. Aguarde “Sincronizado” antes de fechar.</p>
+ ${drive.hosted()?'<p>Ao reabrir, o app tenta retomar a sessão do Google neste navegador. Desconectar desativa a retomada e mantém os lançamentos locais.</p>':''}
  ${location.origin==='https://rogfacastro2017-pixel.github.io'?'':field('client','ID do cliente OAuth Web',localStorage.client||'')}
  <header id="drive-controls">${driveControls()}</header></article>
  <article><h2>Armazenamento local</h2><p>Revisão ${db.revision} · ${db.entries.length} lançamentos · ${db.payments.length} baixas</p>${btn('export','Exportar JSON')} ${btn('import','Importar JSON')}<input hidden type="file" accept=".json" id="file"></article>
@@ -289,7 +311,7 @@ document.onclick=async e=>{
  link.download=drive.filename;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);return
  }
  case 'import':return $('#file').click()
- case 'disconnect':automatic.stop();report('Desconectado · dados locais preservados');break
+ case 'disconnect':automatic.stop();manualLogin=false;drive.forget();report('Desconectado · dados locais preservados');break
  case 'create-drive':{
    check(!localStorage.getItem(bindingKey),'Confira a conta conectada.')
    if(!confirm('Criar um novo arquivo financeiro nesta conta Google com os registros deste navegador?'))return
@@ -302,8 +324,8 @@ document.onclick=async e=>{
  if($('[name=client]'))localStorage.client=$('[name=client]').value.trim()
  busy=true
  if(!googleReady){await drive.loadGoogle();googleReady=true;break}
- await drive.connect(location.origin==='https://rogfacastro2017-pixel.github.io'
-   ?'140076238569-6kl2jk7d30jnmugl5tmt6dh3aiivb8vh.apps.googleusercontent.com':localStorage.client)
+ await drive.connect(drive.hosted()?drive.clientId:localStorage.client)
+ manualLogin=true;resumeBlocked=false
  case 'sync':report('Sincronizando…');sync();break
  }
  render()
@@ -314,6 +336,9 @@ window.addEventListener('focus',()=>{if(today()!==lastDay&&!dlg.open){lastDay=to
 window.addEventListener('online',sync)
 window.addEventListener('offline',sync)
 window.addEventListener('storage',e=>{
+ if(e.key===drive.preference&&e.newValue==='off'){
+   automatic.stop();manualLogin=false;report('Desconectado · dados locais preservados');return
+ }
  if(e.key!==key||!e.newValue)return
  try{
    const next=JSON.parse(e.newValue);rows(next)
@@ -327,3 +352,4 @@ window.addEventListener('storage',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
 setInterval(()=>{if(!document.hidden)sync()},15000)
 render()
+if(drive.hosted())sync()

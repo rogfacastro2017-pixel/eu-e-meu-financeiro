@@ -3,6 +3,63 @@ export const filename='eu-e-meu-financeiro-db.json'
 const scope='https://www.googleapis.com/auth/drive.file'
 const root='https://www.googleapis.com/'
 let token='',expires=0
+const callback='https://rogfacastro2017-pixel.github.io/eu-e-meu-financeiro/'
+export const clientId='140076238569-6kl2jk7d30jnmugl5tmt6dh3aiivb8vh.apps.googleusercontent.com'
+export const preference='eemf.v1.remember'
+const pending='eemf.v1.oauthPending'
+const hintKey='eemf.v1.accountHint'
+export function hosted(){
+ return location.origin+location.pathname===callback||location.origin+location.pathname===callback+'index.html'
+}
+export function forget(){
+ localStorage.setItem(preference,'off')
+ localStorage.removeItem(hintKey)
+ sessionStorage.removeItem(pending)
+}
+export async function remember(){
+ if(!hosted()||!connected())return
+ localStorage.setItem(preference,'on')
+ const active=token
+ try{
+   const info=await api('drive/v3/about?fields=user(emailAddress)')
+   if(token===active&&info.user?.emailAddress&&localStorage.getItem(preference)==='on')
+     localStorage.setItem(hintKey,info.user.emailAddress)
+ }catch{ /* Without a hint Google may need an explicit account choice. */ }
+}
+export function startResume(view){
+ check(hosted()&&localStorage.getItem(preference)!=='off','Reconexão desativada.')
+ const last=Number(sessionStorage.getItem('eemf.v1.lastResume'))
+ check(!last||Date.now()-last>15000,'Aguarde antes de tentar novamente.')
+ const state=crypto.randomUUID()
+ const url=new URL('https://accounts.google.com/o/oauth2/v2/auth')
+ url.search=new URLSearchParams({client_id:clientId,redirect_uri:callback,
+   response_type:'token',scope,state,prompt:'none'}).toString()
+ const hint=localStorage.getItem(hintKey)
+ if(hint)url.searchParams.set('login_hint',hint)
+ sessionStorage.setItem(pending,JSON.stringify({state,at:Date.now(),view}))
+ sessionStorage.setItem('eemf.v1.lastResume',String(Date.now()))
+ location.replace(url.href)
+}
+export function finishResume(){
+ if(!hosted())return null
+ const params=new URLSearchParams(location.hash.slice(1))
+ if(!params.has('access_token')&&!params.has('error')&&!params.has('state'))return null
+ // Clear the OAuth response before rendering or contacting another service.
+ history.replaceState(null,'',location.pathname)
+ const record=sessionStorage.getItem(pending)
+ sessionStorage.removeItem(pending)
+ sessionStorage.removeItem('eemf.v1.lastResume')
+ const request=JSON.parse(record||'null')
+ const age=Date.now()-request?.at
+ const seconds=Number(params.get('expires_in'))
+ check(request?.state&&request.state===params.get('state')&&age>=0&&age<300000&&
+   localStorage.getItem(preference)!=='off'&&!params.has('error')&&
+   params.get('access_token')&&seconds>0&&seconds<=86400&&
+   params.get('scope')?.split(' ').includes(scope),'Reconecte ao Google para confirmar sua conta.')
+ token=params.get('access_token')
+ expires=Date.now()+seconds*1000
+ return request.view
+}
 export async function loadGoogle(){
  if(window.google?.accounts?.oauth2)return
  await new Promise((resolve,reject)=>{
