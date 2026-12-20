@@ -18,7 +18,7 @@ export const areas={
   'Manutenção do veículo','IPVA, seguro e licenciamento','Educação e cursos','Livros e papelaria',
   'Lazer e passeios','Viagens e hospedagem','Assinaturas e streaming','Celular',
   'Presentes e doações','Filhos (escola, mesada, atividades)','Tarifas e encargos bancários',
-  'Impostos e taxas','Serviços profissionais','Fatura de cartão não detalhada','Compromissos avulsos'
+  'Impostos e taxas','Previdência (INSS)','Imposto de renda retido','Vale-alimentação e refeição','Descontos em folha','Serviços profissionais','Fatura de cartão não detalhada','Compromissos avulsos'
  ]
 }
 // Tipos que mudam o comportamento do lançamento (fatura, juros, consórcio).

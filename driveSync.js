@@ -1,4 +1,4 @@
-import {rows,check} from './financeEngine.js?v=20261220g'
+import {rows,check} from './financeEngine.js?v=20261220h'
 export const filename='eu-e-meu-financeiro-db.json'
 const scope='https://www.googleapis.com/auth/drive.file'
 const root='https://www.googleapis.com/'

@@ -99,8 +99,8 @@ export function settle(row,payments,at=today()){
  let left=base+fees
  return {...row,base,left,paid,fine,mora,feesPaid,extraPaid,overdue:left>0&&at>row.due,status:!left?(row.income?'Recebida':'Paga'):paid?'Parcial':at>row.due?'Vencida':'Aberta'}
 }
-export const extra=['accounts','transactions','statements','closings']
-export const empty=()=>({version:1,id:uid(),revision:0,cards:[],entries:[],payments:[],audit:[],accounts:[],transactions:[],statements:[],closings:[]})
+export const extra=['accounts','transactions','statements','closings','payrolls']
+export const empty=()=>({version:1,id:uid(),revision:0,cards:[],entries:[],payments:[],audit:[],accounts:[],transactions:[],statements:[],closings:[],payrolls:[]})
 export const sum=(a,key)=>a.reduce((s,x)=>s+(typeof key==='function'?key(x):x[key]),0)
 export function rows(db,at=today()){
  const ids=new Set(),by=new Map()
@@ -117,6 +117,7 @@ export function rows(db,at=today()){
  const txs=new Set()
  for(let x of db.transactions){unique(x);txs.add(x.id);check(accounts.has(x.account)&&valid(x.date)&&Number.isSafeInteger(x.amount)&&x.amount&&label(x.memo)&&typeof x.kind==='string','Movimento de extrato inválido.')}
  for(let x of db.statements){unique(x);check(accounts.has(x.account)&&valid(x.date)&&Number.isSafeInteger(x.balance),'Saldo de extrato inválido.')}
+ for(let x of db.payrolls){unique(x);check(/^\d{4}-\d{2}$/.test(x.ref)&&valid(x.pay)&&Number.isSafeInteger(x.net)&&Array.isArray(x.items),'Holerite inválido.')}
  for(let x of db.closings){unique(x);check(/^\d{4}-\d{2}$/.test(x.month)&&Array.isArray(x.balances),'Fechamento inválido.')}
  let list=db.entries.flatMap(t=>{unique(t);return schedule(t,db.cards)})
  for(let x of list)by.set(x.id,[])

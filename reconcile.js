@@ -1,7 +1,7 @@
 // Conciliação bancária: sugestões para cada movimento do extrato, aplicação sem duplicidade
 // e saldos por conta para o fechamento do mês.
-import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220g'
-import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220g'
+import {uid,rows,settle,invoice,shift,modes,money,date as br,check} from './financeEngine.js?v=20261220h'
+import {classify,clean,areaOf,incomeSubs} from './catalog.js?v=20261220h'
 
 const daysBetween=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/86400000
 const nowIso=()=>new Date().toISOString()
@@ -57,6 +57,8 @@ export function suggest(db,all,account,x){
    .sort((a,b)=>(a.left===value?0:1)-(b.left===value?0:1)||daysBetween(a.due,x.date)-daysBetween(b.due,x.date))
  const rowIncome=new Map(all.map(r=>[r.id,r.income]))
  const paid=db.payments.filter(p=>!p.voided&&!p.tx&&p.value===value&&rowIncome.get(p.row)===credit&&daysBetween(p.date,x.date)<=5)
+ const slips=credit?(db.payrolls||[]).filter(p=>!p.deleted&&!p.tx&&p.net===value&&daysBetween(p.pay,x.date)<=10):[]
+ for(const p of slips)add('holerite:'+p.id,`Crédito do holerite ${p.ref.slice(5)}/${p.ref.slice(0,4)} (já lançado pelo PDF: só vincular)`)
  for(const r of open)add('conciliar:'+r.id,`Baixar conta do sistema: ${r.t.name}${r.t.count>1?' '+r.i+'/'+r.t.count:''} · vence ${br(r.due)}${r.left!==value?' · '+feeLabel(r,value):''}`)
  for(const p of paid){const r=all.find(y=>y.id===p.row);add('vincular:'+p.id,`Já registrada no sistema: ${r.t.name} em ${br(p.date)} (só vincular)`)}
  if(credit)add('receita','Nova entrada')
@@ -64,7 +66,8 @@ export function suggest(db,all,account,x){
  if(!credit)for(const c of db.cards)add('fatura:'+c.id,'Pagamento da fatura · '+c.name)
  for(const a of db.accounts)if(a.id!==account&&a.kind!=='cartão')add('transf:'+a.id,(credit?'Transferência recebida de ':'Transferência para ')+a.name)
  add('pendente','Deixar pendente');add('ignorar','Ignorar (não conta no saldo do sistema)')
- if(pair)pick='transf:'+pair.account
+ if(slips.length)pick='holerite:'+slips[0].id
+ else if(pair)pick='transf:'+pair.account
  else if(open.length&&(open.length===1||open[0].left===value&&open[1].left!==value))pick='conciliar:'+open[0].id
  else if(paid.length===1)pick='vincular:'+paid[0].id
  else if(hint.kind==='fatura')pick=db.cards.length===1?'fatura:'+db.cards[0].id:'pendente'
@@ -140,6 +143,9 @@ export function apply(data,account,items,parsed){
      const issued=p?shift(x.date,-(p.i-1)):x.date
      const t=entryBase(x,{category:'Cartão de Crédito',card:card.id,sub,issued,due:invoice(issued,card),value:p?value*p.n:value,count:p?p.n:1,name:clean(x.memo.replace(/(?:PARC(?:ELA)?\.?\s*)?\d{1,2}\s*(?:\/|DE)\s*\d{1,2}\s*$/i,''))||'Compra no cartão'})
      data.entries.push(t);Object.assign(tx,{kind:'compra',entry:t.id,sub});created++
+   }else if(action==='holerite'){
+     const p=data.payrolls.find(y=>y.id===ref);check(p&&!p.tx,'Holerite já vinculado.')
+     linkPayroll(data,p,tx,account,at);linked++
    }else if(action==='existente'){adjust(data,ref,value,at);Object.assign(tx,{kind:'conciliado',entry:ref});linked++}
    else throw Error('Ação desconhecida: '+choice)
    data.transactions.push(tx);log.push(tx)
@@ -279,3 +285,11 @@ export function createRecurring(data,c,{name,sub,value,day,count}){
 
 function sameName(r,x){const n=normalize(x.memo);return !!n&&(normalize(r.t.name).includes(n.split(' ')[0])||n.includes(normalize(r.t.name).split(' ')[0]||'#'))||!!r.t.sub&&classify(x.memo,x.amount>0).sub===r.t.sub}
 function feeLabel(r,value){return r.t.recurrence&&r.t.estimate?`previsto ${money(r.left)}, valor real ${money(value)}`:value>r.left?`pago com ${money(value-r.left)} de juros/multa`:`valor ${money(value)} (conta ${money(r.left)})`}
+
+// Liga o crédito do extrato ao holerite: as baixas do holerite passam a contar nesta conta.
+export function linkPayroll(data,p,tx,account,at){
+ Object.assign(p,{tx:tx.id,account,updated:at})
+ const ids=new Set(p.items.map(i=>i.entry+'/1'))
+ for(const pay of data.payments)if(ids.has(pay.row)&&!pay.voided&&pay.account!==account)Object.assign(pay,{account,updated:at})
+ Object.assign(tx,{kind:'holerite',payroll:p.id})
+}

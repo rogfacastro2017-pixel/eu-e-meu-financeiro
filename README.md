@@ -37,6 +37,13 @@ Em Início → Lançamento genérico, escolha Código de barras (boleto) ou QR C
 4. Classifique os pendentes e confira, por conta, saldo do extrato × saldo do sistema (saldo inicial + baixas registradas com a conta + transferências). Diferença zero aparece como Conciliado.
 5. Feche o mês. Baixas, estornos e importações com data no mês fechado ficam bloqueados até Reabrir mês. Ao registrar um pagamento manual, escolha “Pago com” para ele entrar no saldo da conta.
 
+## Salário e holerites
+
+Em Valores a receber → Salário e holerites:
+- Simular e prever salário: informe salário bruto, comissão e bônus previstos e outros descontos em folha. O app calcula INSS 2026 (progressivo, Portaria Interministerial MPS/MF nº 13/2026, teto R$ 8.475,55) e IR 2026 (tabela da Lei 15.191/2025 com a redução da Lei 15.270/2025: isento até R$ 5.000 de rendimento; redução gradual até R$ 7.350), mostra o líquido e o FGTS (8%, depositado pela empresa, não descontado) e lança a previsão mensal como valor estimado.
+- Importar holerite (PDF): o contracheque é lido no próprio aparelho (pdf.js, carregado do jsDelivr na primeira vez). O app separa vencimentos e descontos pela coluna do PDF, confere com os totais impressos e com o líquido, e lança cada verba: salário, férias, comissões (inclui DSR), bônus e estornos como entradas; INSS, IR, plano de saúde, odontológico, alimentação, empréstimo consignado e outros como despesas pessoais pagas na data do pagamento. O FGTS fica registrado como informação. A previsão do mês é substituída pelo holerite real.
+- No extrato OFX, o crédito do salário com o mesmo valor líquido é reconhecido como “Crédito do holerite” e apenas vinculado, sem duplicar. Se o extrato for importado antes do holerite, o lançamento avulso do crédito é trocado pelo holerite na importação.
+
 ## Grupos, tipos e forma de pagamento
 
 Toda despesa pertence a um de dois grupos: Despesas da casa ou Despesas pessoais. Dentro de cada grupo escolhe-se o tipo (casa: água, energia, gás, internet/telefone, aluguel, condomínio, supermercado, itens do dia a dia…; pessoais: cartão de crédito, cartão de débito, compras avulsas, parcelas do carro, financiamentos, empréstimos, consórcios, seguros, farmácia, combustível…). Parcelas do carro, financiamentos e empréstimos abrem os campos de juros; consórcios, os de grupo e cota. O único botão nas telas é Novo lançamento; o tipo é escolhido dentro dele.
@@ -76,10 +83,10 @@ O comprovante fica guardado neste navegador e, com o Google Drive conectado, é 
 
 A cada publicação, troque o marcador de versão `?v=...` (igual em todos os imports dos .js e no index.html) para que celulares e navegadores não usem arquivos antigos do cache de 10 minutos do GitHub Pages.
 
-1. Crie um repositório. Envie à raiz somente index.html, styles.css, app.js, financeEngine.js, autoSync.js, driveSync.js, receipts.js, catalog.js, ofx.js, reconcile.js, codes.js e scanner.js. Não publique backups, credenciais ou o JSON pessoal.
+1. Crie um repositório. Envie à raiz somente index.html, styles.css, app.js, financeEngine.js, autoSync.js, driveSync.js, receipts.js, catalog.js, ofx.js, reconcile.js, codes.js, scanner.js e payslip.js. Não publique backups, credenciais ou o JSON pessoal.
 2. Em Settings → Pages → Build and deployment, escolha Deploy from a branch, main, /(root) e Save.
 3. Aguarde a publicação, abra o link HTTPS e anote a origem sem caminho. Para https://usuario.github.io/financeiro/ use https://usuario.github.io.
-4. Use uma origem exclusiva para as finanças. Projetos no mesmo domínio podem compartilhar localStorage. Alternativamente publique esses doze arquivos como site estático na Vercel sem compilação.
+4. Use uma origem exclusiva para as finanças. Projetos no mesmo domínio podem compartilhar localStorage. Alternativamente publique esses treze arquivos como site estático na Vercel sem compilação.
 
 ## OAuth e Google Drive
 

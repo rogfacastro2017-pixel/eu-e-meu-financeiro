@@ -1,12 +1,13 @@
-import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220g'
-import * as drive from './driveSync.js?v=20261220g'
-import * as receipts from './receipts.js?v=20261220g'
-import {synchronizer,hasRecords} from './autoSync.js?v=20261220g'
-import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220g'
-import * as ofx from './ofx.js?v=20261220g'
-import {decode} from './codes.js?v=20261220g'
-import * as scanner from './scanner.js?v=20261220g'
-import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize} from './reconcile.js?v=20261220g'
+import {categories as cats,incomes,modes,uid,check,number,money,date,today,shift,invoice,schedule,settle,empty,sum,rows} from './financeEngine.js?v=20261220h'
+import * as drive from './driveSync.js?v=20261220h'
+import * as receipts from './receipts.js?v=20261220h'
+import {synchronizer,hasRecords} from './autoSync.js?v=20261220h'
+import {areas,incomeSubs,legacy,subsFor,areaOfEntry,areaOf,categoryFor,special,hidden} from './catalog.js?v=20261220h'
+import * as ofx from './ofx.js?v=20261220h'
+import {textPages,parsePayslip,groupOf,payroll as calcPayroll} from './payslip.js?v=20261220h'
+import {decode} from './codes.js?v=20261220h'
+import * as scanner from './scanner.js?v=20261220h'
+import {suggest,apply as applyStatement,classifyLater,balances,fresh,closed,assertOpen,lastDay as monthEnd,recurring,createRecurring,normalize,linkPayroll} from './reconcile.js?v=20261220h'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const key='eemf.v1',now=()=>today().slice(0,7),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const startPage=9
@@ -192,7 +193,7 @@ function ledger(){
  const subs=[...new Set(subset.map(x=>x.t.sub||legacy[x.t.category]).filter(Boolean))].sort()
  let shown=subset.filter(x=>(filter.range==='Tudo'||x.due.startsWith(month))&&(!filter.category||x.t.category===filter.category)&&(!filter.sub||(x.t.sub||legacy[x.t.category])===filter.sub)&&(!filter.status||x.status===filter.status||filter.status==='Vencida'&&x.overdue)&&(!filter.due||filter.due===x.due))
  let contracts=[...new Set(subset.map(x=>x.t))]
- return ''+
+ return (page===7?salaryBox():'')+
  ([4,5].includes(page)?contracts.map(t=>{
  let a=subset.filter(x=>x.t===t),n=a.filter(x=>!x.left).length
  return `<article><h2>${esc(t.name)}</h2>${n} pagas · ${a.length-n} restantes · Saldo com encargos ${money(sum(a,'left'))}
@@ -255,7 +256,7 @@ function render(){
  <nav id="sections" aria-label="Navegação principal">${[9,0,1,2,3,4,5,6,7,10,11,8].map(i=>btn('page:'+i,icon(i===9?3:i===10?19:i===11?5:i)+titles[i],page===i?'active':'')).join('')}</nav><small>● &nbsp; Base local · v${db.revision}</small>`
  menu(wasOpen)
  $('nav .active').setAttribute('aria-current','page')
- main.innerHTML=(trail.length?`<p class="backbar">${btn('back','← Voltar para '+esc(titles[trail.at(-1).page]),'soft')}</p>`:'')+(page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
+ main.innerHTML=(trail.length?`<p class="backbar">${btn('back','← Voltar para '+esc(titles[trail.at(-1).page]),'soft')}</p>`:'')+(page===startPage?landing():`<header class="top"><h1>${titles[page]}</h1><section>${page!==8?`<div class="month">${btn('prev','‹')}${btn('today',icon(14)+fmt(month))}${btn('next','›')}</div>`:''}${btn('theme',icon(11)+'<span>Tema</span>')}${page===10?btn('ofx',icon(22)+'Importar extrato','primary'):page===1?btn('scan',icon(0)+'Boleto ou Pix','soft')+btn('new',icon(9)+'Novo lançamento','primary'):(page===7?btn('slip',icon(22)+'Importar holerite','soft'):'')+btn(page===7?'income':'new',icon(9)+(page===7?'Nova entrada':'Novo lançamento'),'primary')}</section></header>`+
  (page===0?dashboard():page===6?cards():page===8?dataPage():page===10?closingPage():page===11?feesPage():ledger()))
  const status=document.createElement('button')
  status.id='drive-state';status.dataset.a='page:8';status.textContent=syncLabel
@@ -611,6 +612,133 @@ function afterCode(r){
      note:r.type==='boleto'?'Preencha o credor e o tipo de gasto. O código fica guardado para você copiar na hora de pagar.':'Confira o tipo de gasto antes de salvar.'})
  },v=>{const el=$('[name=n]');if(el)el.parentElement.hidden=v.how!=='parcela';return v.how.startsWith('upd:')?'<p>O valor e o vencimento desta leitura substituem a estimativa. Nenhuma conta nova é criada.</p>':''},'Continuar')
 }
+// ---------- Salário e holerites ----------
+const refLabel=r=>r.slice(5)+'/'+r.slice(0,4)
+const cents2=x=>(x/100).toFixed(2).replace('.',',')
+function salaryBox(){
+ const list=(db.payrolls||[]).filter(p=>!p.deleted).sort((a,b)=>b.ref.localeCompare(a.ref))
+ const year=month.slice(0,4),inYear=list.filter(p=>p.pay.startsWith(year))
+ const plan=all.filter(x=>x.income&&x.t.recurrence&&x.t.estimate&&x.left)
+ return `<article><header><h2>${icon(13)}Salário e holerites</h2><span>${btn('salary',icon(14)+'Simular e prever salário','soft')}${btn('slip',icon(22)+'Importar holerite (PDF)','primary')}</span></header>
+ ${list.length?`<p class="hint">${year}: líquido recebido ${money(sum(inYear,'net'))} · FGTS depositado pela empresa ${money(sum(inYear,'fgts'))} (informativo, não sai do salário)${plan.length?` · ${plan.length} meses de salário previsto`:''}</p>
+ <div class="list">${list.slice(0,12).map(p=>`<div class="row" data-a="slipview:${p.id}" role="button" tabindex="0"><i class="green">${icon(13)}</i><div><b>Holerite ${refLabel(p.ref)}</b><small>${esc(p.employer||'')} · pago em ${date(p.pay)}</small></div><div><small>Vencimentos / descontos</small>${money(p.totals.v||0)} / ${money(p.totals.d||0)}</div><div><b>${money(p.net)}</b><small>${p.tx?'conferido com o extrato ✓':'líquido'}</small></div>${btn('slipview:'+p.id,'Detalhes','soft')}</div>`).join('')}</div>`
+ :`<p>Importe o contracheque em PDF: o app lê salário, comissões, bônus, estornos e descontos, lança cada um no lugar certo e confere com o crédito no extrato, sem duplicar.</p>`}</article>`
+}
+function importSlip(){
+ const own=db.accounts.filter(a=>a.kind!=='cartão')
+ modal('Importar holerite (contracheque em PDF)',`<p>Escolha o PDF do demonstrativo de pagamento. A leitura acontece neste aparelho.</p>
+ <section class="grid"><label class="file">Arquivo PDF<input name="file" type="file" accept="application/pdf,.pdf" required></label></section>`,async v=>{
+   const file=dlg.querySelector('[name=file]').files[0]
+   check(file,'Escolha o arquivo PDF.')
+   $('output').textContent='Lendo o PDF…'
+   let pages
+   try{pages=await textPages(new Uint8Array(await file.arrayBuffer()))}catch(e){throw Error('Não consegui ler o PDF ('+e.message+'). Confira a internet: o leitor é carregado na primeira vez.')}
+   const r=parsePayslip(pages)
+   check(r.items.length,'Não encontrei as verbas neste PDF. Ele é um demonstrativo de pagamento com texto (não foto)?')
+   reviewSlip(r)
+ },null,'Ler holerite')
+}
+function reviewSlip(r){
+ const own=db.accounts.filter(a=>a.kind!=='cartão'),digits=x=>String(x||'').replace(/\D/g,'')
+ const guess=own.find(a=>digits(a.number).length>=4&&digits(r.account).includes(digits(a.number)))
+ const pay=r.pay||shift((r.ref||now())+'-05',1)
+ const dup=(db.payrolls||[]).find(p=>!p.deleted&&p.ref===r.ref&&p.net===r.totals.net)
+ const est=all.filter(x=>x.income&&x.t.recurrence&&x.t.estimate&&!x.paid&&Math.abs(Date.parse(x.due)-Date.parse(pay))<=20*86400000)
+ const incomeOpts=Object.values(incomeSubs).flat(),expenseOpts=areas['Despesas Pessoais']
+ const row=(it,i)=>{const g=groupOf(it),opts=it.kind==='V'?incomeOpts:expenseOpts
+  return `<div class="tx slip"><div><b>${esc(it.desc)}</b><small>${esc(it.code)}${it.qty?' · '+esc(it.qty):''}</small></div>
+  <label>Coluna<select name="k_${i}"><option value="V" ${it.kind==='V'?'selected':''}>Vencimento</option><option value="D" ${it.kind==='D'?'selected':''}>Desconto</option></select></label>
+  <label>Lançar como<select name="g_${i}">${opts.map(o=>`<option ${o===g.sub?'selected':''}>${esc(o)}</option>`).join('')}</select></label>
+  <div class="amount ${it.kind==='D'?'red':'green'}">${it.kind==='D'?'−':'+'} ${money(it.value)}</div></div>`}
+ modal('Conferir holerite '+(r.ref?refLabel(r.ref):''),`
+ ${dup?`<p class="note red">Este holerite já foi importado (${refLabel(dup.ref)}, líquido ${money(dup.net)}).</p>`:''}
+ <dl class="facts"><dt>Empresa</dt><dd>${esc(r.employer||'—')}</dd><dt>Competência</dt><dd>${r.ref?refLabel(r.ref):'—'}</dd><dt>Pagamento</dt><dd>${date(pay)}</dd>
+ <dt>Salário contratual</dt><dd>${r.totals.salary!==undefined?money(r.totals.salary):'—'}</dd>
+ <dt>Vencimentos</dt><dd>${money(r.check.v)}${r.totals.v!==undefined?(r.check.v===r.totals.v?' ✓ confere':` ✗ o PDF diz ${money(r.totals.v)}`):''}</dd>
+ <dt>Descontos</dt><dd>${money(r.check.d)}${r.totals.d!==undefined?(r.check.d===r.totals.d?' ✓ confere':` ✗ o PDF diz ${money(r.totals.d)}`):''}</dd>
+ <dt>Líquido</dt><dd>${money(r.totals.net??r.check.v-r.check.d)}${r.check.netOk?' ✓':' ✗ confira'}</dd>
+ <dt>FGTS do mês</dt><dd>${r.totals.fgts!==undefined?money(r.totals.fgts)+' (depositado pela empresa, não desconta)':'—'}</dd>
+ <dt>Base INSS / IR</dt><dd>${r.totals.baseInss!==undefined?money(r.totals.baseInss):'—'} / ${r.totals.baseIrrf!==undefined?money(r.totals.baseIrrf):'—'}</dd></dl>
+ ${est.length?`<p class="note">Substitui ${est.length} previsão(ões) de salário: ${est.map(x=>`${esc(x.t.name)} ${date(x.due)} (${money(x.left)})`).join(', ')}.</p>`:''}
+ <section class="grid">${own.length?select('account','Depositado na conta',[['','Não informar agora (vincula ao importar o extrato)'],...own.map(a=>[a.id,a.name])],guess?.id||''):''}${field('pay','Data do pagamento',pay,'date','required')}</section>
+ <div class="review">${r.items.map(row).join('')}</div>`,v=>{
+   check(!dup,'Este holerite já foi importado.')
+   const items=r.items.map((it,i)=>({...it,kind:v['k_'+i],sub:v['g_'+i]}))
+   const data=structuredClone(db),at=new Date().toISOString(),id=uid(),payDate=v.pay
+   assertOpen(db,payDate,'O pagamento do holerite')
+   const V=items.filter(i=>i.kind==='V'),D=items.filter(i=>i.kind==='D')
+   const net=sum(V,'value')-sum(D,'value')
+   if(r.totals.net!==undefined&&net!==r.totals.net&&!confirm(`Com as colunas escolhidas o líquido fica ${money(net)}, mas o PDF diz ${money(r.totals.net)}. Importar assim mesmo?`))return
+   const label=refLabel(r.ref||payDate.slice(0,7)),stored=[]
+   for(const it of items){
+     const category=it.kind==='V'?(Object.entries(incomeSubs).find(([,l])=>l.includes(it.sub))?.[0]||'Outras receitas'):(areaOf(it.sub)||cats[1])
+     const t={id:uid(),category,sub:it.sub,name:`${it.desc} · ${label}`.slice(0,120),party:(r.employer||'').slice(0,120),issued:payDate,due:payDate,card:'',value:it.value,count:1,mode:modes[0],rate:0,fine:0,daily:0,source:'holerite',payroll:id}
+     data.entries.push(t)
+     const pmt={id:uid(),row:t.id+'/1',date:payDate,value:it.value};if(v.account)pmt.account=v.account
+     data.payments.push(pmt)
+     stored.push({code:it.code,desc:it.desc,kind:it.kind,value:it.value,sub:it.sub,entry:t.id})
+   }
+   // Previsões de salário deste mês dão lugar ao holerite real.
+   for(const x of est){const e=data.entries.find(y=>y.id===x.t.id);if(e&&!e.deleted)Object.assign(e,{deleted:true,updated:at})}
+   const slip={id,ref:r.ref||payDate.slice(0,7),pay:payDate,employer:r.employer||'',net,fgts:r.totals.fgts||0,totals:{...r.totals,v:sum(V,'value'),d:sum(D,'value')},items:stored,account:v.account||'',updated:at}
+   data.payrolls.push(slip)
+   // Se o crédito do salário já veio no extrato, liga ao holerite e desfaz o lançamento avulso.
+   const credit=data.transactions.find(t=>t.amount===net&&Math.abs(Date.parse(t.date)-Date.parse(payDate))<=10*86400000&&['pendente','receita'].includes(t.kind))
+   if(credit){
+     if(credit.kind==='receita'&&credit.entry){
+       const e=data.entries.find(y=>y.id===credit.entry);if(e)Object.assign(e,{deleted:true,updated:at})
+       for(const p of data.payments)if(p.tx===credit.id&&!p.voided)Object.assign(p,{voided:true,updated:at})
+       delete credit.entry;delete credit.sub
+     }
+     linkPayroll(data,slip,credit,credit.account,at);credit.updated=at
+   }
+   save(data,`Holerite ${label} importado`,id)
+   toast(`Holerite ${label}: ${V.length} vencimentos e ${D.length} descontos lançados · líquido ${money(net)}${credit?' · ligado ao crédito do extrato':''}`)
+ },null,'Lançar holerite')
+}
+function slipView(id){
+ const p=db.payrolls.find(x=>x.id===id);check(p,'Holerite não encontrado.')
+ const V=p.items.filter(i=>i.kind==='V'),D=p.items.filter(i=>i.kind==='D')
+ const line=i=>`<p class="paid-line" data-a="${everything.find(r=>r.t.id===i.entry)?'pay:'+i.entry+'/1':''}" role="button">${esc(i.desc)} <small>${esc(i.sub)}</small> <b class="${i.kind==='D'?'red':'green'}">${i.kind==='D'?'−':'+'} ${money(i.value)}</b></p>`
+ modal('Holerite '+refLabel(p.ref),`<dl class="facts"><dt>Empresa</dt><dd>${esc(p.employer)}</dd><dt>Pagamento</dt><dd>${date(p.pay)}</dd><dt>Líquido</dt><dd>${money(p.net)}</dd><dt>FGTS (empresa)</dt><dd>${money(p.fgts)}</dd><dt>Extrato</dt><dd>${p.tx?'Crédito conferido ✓':'Ainda não conferido com o extrato'}</dd></dl>
+ <h3>Vencimentos · ${money(sum(V,'value'))}</h3>${V.map(line).join('')}<h3>Descontos · ${money(sum(D,'value'))}</h3>${D.map(line).join('')}
+ <p class="danger-zone">${btn('slipdel:'+p.id,icon(18)+'Excluir holerite','danger')}</p>`,null)
+}
+function removeSlip(id){
+ const p=db.payrolls.find(x=>x.id===id);check(p,'Holerite não encontrado.')
+ assertOpen(db,p.pay,'O holerite')
+ if(!confirm(`Excluir o holerite ${refLabel(p.ref)}? Os lançamentos dele saem das contas e o crédito do extrato volta a ficar pendente.`))return
+ const data=structuredClone(db),at=new Date().toISOString(),q=data.payrolls.find(x=>x.id===id),ids=new Set(q.items.map(i=>i.entry))
+ for(const e of data.entries)if(ids.has(e.id))Object.assign(e,{deleted:true,updated:at})
+ for(const x of data.payments)if(ids.has(x.row.split('/')[0])&&!x.voided)Object.assign(x,{voided:true,updated:at})
+ if(q.tx){const t=data.transactions.find(y=>y.id===q.tx);if(t)resetTx(t,at)}
+ Object.assign(q,{deleted:true,tx:'',updated:at})
+ save(data,'Holerite excluído',id)
+}
+function salarySim(){
+ const last=(db.payrolls||[]).filter(p=>!p.deleted).sort((a,b)=>b.ref.localeCompare(a.ref))[0]
+ const fixed=last?sum(last.items.filter(i=>i.kind==='D'&&!/INSS|IR|Previd|Imposto/i.test(i.sub+i.desc)),'value'):0
+ const payDay=last?+last.pay.slice(8):5
+ modal('Simular e prever salário',`<p>Cálculo pela tabela de 2026: INSS progressivo (Portaria MPS/MF nº 13/2026) e IR com a redução da Lei 15.270/2025. O FGTS (8%) é depositado pela empresa e não sai do seu salário.</p>
+ <section class="grid">${amount('salary','Salário bruto mensal R$',last?.totals?.salary?cents2(last.totals.salary):'1.740,00')}${amount('commission','Comissão prevista no mês R$','0')}${amount('bonus','Bônus previsto R$','0')}${amount('other','Outros descontos em folha R$ (plano, empréstimo…)',cents2(fixed))}
+ ${field('dependents','Dependentes no IR','0','number','min="0" max="20"')}${field('day','Dia do pagamento',String(payDay),'number','min="1" max="28"')}${integer('months','Lançar previsão de quantos meses',12,24)}</section>`,v=>{
+   const c=calcPayroll({salary:number(v.salary),commission:number(v.commission),bonus:number(v.bonus),other:number(v.other),dependents:+v.dependents||0})
+   check(c.net>0,'Líquido inválido.')
+   const n=+v.months,day=Math.min(28,Math.max(1,+v.day||5)),data=structuredClone(db),group=uid()
+   let start=shift(now()+'-01',1,day)
+   const taken=new Set([...(db.payrolls||[]).filter(p=>!p.deleted).map(p=>p.pay.slice(0,7)),...all.filter(x=>x.income&&x.t.recurrence&&x.t.estimate).map(x=>x.due.slice(0,7))])
+   let made=0
+   for(let i=0;i<n;i++){
+     const due=shift(start,i,day);if(taken.has(due.slice(0,7)))continue
+     data.entries.push({id:uid(),category:'Salário',sub:'Salário',name:'Salário líquido previsto',party:last?.employer||'',issued:due,due,card:'',value:c.net,count:1,mode:modes[0],rate:0,fine:0,daily:0,recurrence:group,estimate:true});made++
+   }
+   check(made,'Os próximos meses já têm previsão ou holerite.')
+   save(data,`Previsão de salário lançada (${made} meses)`,group)
+ },v=>{
+   try{const c=calcPayroll({salary:number(v.salary),commission:number(v.commission),bonus:number(v.bonus),other:number(v.other),dependents:+v.dependents||0})
+   return `<dl class="facts"><dt>Bruto</dt><dd>${money(c.gross)}</dd><dt>INSS</dt><dd class="red">− ${money(c.inss)}</dd><dt>Imposto de renda</dt><dd class="red">− ${money(c.irrf)}</dd><dt>Outros descontos</dt><dd class="red">− ${money(number(v.other))}</dd><dt>Líquido previsto</dt><dd><b>${money(c.net)}</b></dd><dt>FGTS (empresa)</dt><dd>${money(c.fgts)}</dd></dl><p class="hint">A previsão entra como "valor estimado" em Valores a receber. Quando você importar o holerite do mês, ela é substituída pelos valores reais.</p>`}catch{return ''}
+ },'Lançar previsão')
+}
 // ---------- Fechamento do mês e conciliação bancária ----------
 const kinds={pendente:'Pendente',ignorar:'Ignorado',despesa:'Nova despesa',receita:'Nova entrada',conciliado:'Conciliado com conta do sistema',vinculado:'Vinculado a baixa existente',fatura:'Pagamento de fatura',transferência:'Transferência entre contas',compra:'Compra no cartão'}
 const signed=v=>`<b class="${v<0?'red':v>0?'green':''}">${money(v)}</b>`
@@ -856,6 +984,10 @@ document.onclick=async e=>{
  case 'ofx':return importOfx(k)
  case 'classify':return classifyTx(k)
  case 'close-month':return closeMonth()
+ case 'slip':return importSlip()
+ case 'slipview':return slipView(k)
+ case 'slipdel':{if(dlg.open)dlg.close();return removeSlip(k)}
+ case 'salary':return salarySim()
  case 'recur':return recurForm()
  case 'reopen':return reopenMonth()
  case 'register':return chooser()

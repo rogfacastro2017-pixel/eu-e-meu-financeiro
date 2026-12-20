@@ -167,3 +167,6 @@ h3{font-size:15px;margin:18px 0 6px}
 .metrics .metric-link article i.red{background:#ef557518;color:var(--red)}
 .metrics .metric-link article i.green{background:var(--soft);color:var(--accent)}
 .metrics .metric-link article i.gold{background:#fbb63922;color:var(--gold)}
+.tx.slip{grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1.2fr) auto}
+.tx .amount{font-weight:700;white-space:nowrap;align-self:center}
+@media (max-width:700px){.tx.slip{grid-template-columns:1fr 1fr}.tx.slip>div:first-child{grid-column:1/-1}}
